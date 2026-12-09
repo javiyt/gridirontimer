@@ -1,10 +1,10 @@
 [versions]
 agp = "9.5.3"
 composeNavigation = "1.7.0"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 lifecycleRuntimeKtx = "2.11.0"
 playServicesWearable = "20.0.1"
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 composeMaterial = "1.7.0"
 composeFoundation = "1.7.0"
 wearInput = "1.2.0"
@@ -18,7 +18,7 @@ androidxTestCore = "1.7.0"
 jacoco = "0.8.13"
 kover = "0.9.11"
 wear = "1.4.0"
-wear-ongoing = "1.1.0"
+wear-ongoing = "1.1.1"
 
 [libraries]
 compose-navigation = { module = "androidx.wear.compose:compose-navigation", version.ref = "composeNavigation" }
