@@ -3,7 +3,7 @@ package yt.javi.gridirontimer.presentation.views
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,8 +37,11 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.tooling.preview.devices.WearDevices
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
+import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfigs
@@ -51,6 +55,8 @@ data class TimerScreenViewModels(
     val playClockViewModel: PlayClockViewModel,
     val sevenSecondClockViewModel: PlayClockViewModel,
     val timeoutViewModel: TimeoutViewModel,
+    val halftimeViewModel: TimerViewModel = TimerViewModel(),
+    val period: StateFlow<Int> = MutableStateFlow(1),
 )
 
 data class GameAndPlayClockScreenState(
@@ -100,7 +106,22 @@ fun TimerScreen(
     val sevenSecondClockRemaining by viewModels.sevenSecondClockViewModel.time.collectAsState()
     val timeoutState by viewModels.timeoutViewModel.state.collectAsState()
     val timeoutTimeRemaining by viewModels.timeoutViewModel.time.collectAsState()
-    
+    val halftimeState by viewModels.halftimeViewModel.state.collectAsState()
+    val halftimeRemaining by viewModels.halftimeViewModel.time.collectAsState()
+    val period by viewModels.period.collectAsState()
+
+    val inHalftime = halftimeState is TimerState.Running || halftimeState is TimerState.Paused
+    val periodLabel = when {
+        inHalftime -> stringResource(R.string.halftime)
+        isFlagMode -> if (period == 1) stringResource(R.string.first_half) else stringResource(R.string.second_half)
+        else -> stringResource(R.string.quarter, period)
+    }
+    // During halftime the big clock shows the halftime countdown and long-press controls it.
+    val displayRemaining = if (inHalftime) halftimeRemaining else gameClockRemaining
+    val displayState = if (inHalftime) halftimeState else gameClockState
+    val displayViewModel = if (inHalftime) viewModels.halftimeViewModel else viewModels.gameClockViewModel
+    val displayDuration = if (inHalftime) timerConfig.halftimeDurationMs else duration
+
     val activePlayClockState = resolveActivePlayClockState(isFlagMode, sevenSecondClockState, playClockState)
     val activePlayClockRemaining = resolveActivePlayClockRemaining(isFlagMode, sevenSecondClockState, sevenSecondClockRemaining, playClockRemaining)
     val flagActiveButton = resolveFlagActiveButton(sevenSecondClockState, playClockState)
@@ -117,7 +138,7 @@ fun TimerScreen(
         viewModels.sevenSecondClockViewModel.startTimer(timerConfig.flagSevenSecondMs)
     })
     val stemPrimaryAction by rememberUpdatedState(newValue = {
-        handleStemPrimaryAction(timeoutState, gameClockState, viewModels)
+        handleStemPrimaryAction(timeoutState, gameClockState, inHalftime, viewModels)
     })
     val stemPrimaryDoubleAction by rememberUpdatedState(newValue = {
         handleStemPrimaryDoubleAction(
@@ -171,10 +192,7 @@ fun TimerScreen(
         val bg = if (isAmbientMode) {
             Brush.linearGradient(colors = listOf(Color.Black, Color.Black))
         } else {
-            Brush.radialGradient(
-                colors = listOf(Color(0xFF132033), MaterialTheme.colors.background),
-                radius = 360f
-            )
+            backgroundGradientBrush(Color(0xFF132033))
         }
         Box(
             modifier = Modifier
@@ -192,9 +210,9 @@ fun TimerScreen(
                     GameAndPlayClockScreen(
                         isFlagMode,
                         GameAndPlayClockScreenState(
-                            gameClockRemaining,
-                            gameClockState,
-                            viewModels.gameClockViewModel,
+                            displayRemaining,
+                            displayState,
+                            displayViewModel,
                             viewModels.playClockViewModel,
                             activePlayClockState,
                             activePlayClockRemaining,
@@ -207,8 +225,10 @@ fun TimerScreen(
                         ),
                         playClockPresetDuration = playClockPresetDuration,
                         flagActiveButton = flagActiveButton,
-                        gameClockDuration = duration,
+                        gameClockDuration = displayDuration,
                         timeoutDurationMs = timerConfig.timeoutDurationMs,
+                        periodLabel = periodLabel,
+                        inHalftime = inHalftime,
                         isAmbientMode = isAmbientMode
                     )
                 } else {
@@ -234,6 +254,8 @@ private fun GameAndPlayClockScreen(
     flagActiveButton: FlagActiveButton,
     gameClockDuration: Long,
     timeoutDurationMs: Long,
+    periodLabel: String,
+    inHalftime: Boolean,
     isAmbientMode: Boolean = false
 ) {
     GameClockDisplay(
@@ -241,9 +263,11 @@ private fun GameAndPlayClockScreen(
         gameClockState = state.gameClockState,
         gameClockViewModel = state.gameClockViewModel,
         gameClockDuration = gameClockDuration,
+        periodLabel = periodLabel,
         isAmbientMode = isAmbientMode
     )
-    if (!isAmbientMode) {
+    // Halftime is a break: no play clock or timeout controls.
+    if (!isAmbientMode && !inHalftime) {
         Spacer(modifier = Modifier.height(10.dp))
         PlayClockSelector(
             isFlagMode = isFlagMode,
@@ -265,6 +289,7 @@ private fun GameClockDisplay(
     gameClockState: TimerState,
     gameClockViewModel: TimerViewModel,
     gameClockDuration: Long = 0L,
+    periodLabel: String,
     isAmbientMode: Boolean = false
 ) {
     val gameClockProgress by animateFloatAsState(
@@ -274,6 +299,15 @@ private fun GameClockDisplay(
     )
     val gameClockColor = if (isAmbientMode) Color.White else lerp(MaterialTheme.colors.onSurface, MaterialTheme.colors.onBackground, gameClockProgress)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = periodLabel,
+            style = TextStyle(
+                fontSize = if (isAmbientMode) 13.sp else 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isAmbientMode) Color.White else MaterialTheme.colors.secondary,
+                letterSpacing = 0.8.sp
+            )
+        )
         Text(
             text = TimerUtils.formatTime(
                 if (gameClockState is TimerState.Idle && gameClockDuration > 0L) 
@@ -287,14 +321,22 @@ private fun GameClockDisplay(
                 color = gameClockColor,
                 letterSpacing = 0.6.sp
             ),
-            modifier = Modifier.clickable(!isAmbientMode, onClick = {
-                when (gameClockState) {
-                    is TimerState.Running -> gameClockViewModel.pauseTimer()
-                    is TimerState.Paused -> gameClockViewModel.resumeTimer()
-                    is TimerState.Idle -> if (gameClockDuration > 0L) gameClockViewModel.startTimer(gameClockDuration)
-                    else -> {}
+            // Long-press only: a brief touch (rain, sleeve, phantom touch) must not
+            // pause or start the match clock. The crown/stem button also pauses/resumes.
+            modifier = Modifier.pointerInput(isAmbientMode, gameClockState, gameClockDuration) {
+                if (!isAmbientMode) {
+                    detectTapGestures(
+                        onLongPress = {
+                            when (gameClockState) {
+                                is TimerState.Running -> gameClockViewModel.pauseTimer()
+                                is TimerState.Paused -> gameClockViewModel.resumeTimer()
+                                is TimerState.Idle -> if (gameClockDuration > 0L) gameClockViewModel.startTimer(gameClockDuration)
+                                else -> {}
+                            }
+                        }
+                    )
                 }
-            }),
+            },
         )
         if (!isAmbientMode) {
             Text(
@@ -467,7 +509,8 @@ private fun TimeOutScreen(
         text = stringResource(R.string.game_time, TimerUtils.formatTime(gameClockRemaining)),
         style = TextStyle(
             fontSize = 17.sp,
-            color = MaterialTheme.colors.onSurface,
+            // Ambient mode renders pure black & white to spend the least power on the AMOLED panel.
+            color = if (isAmbientMode) Color.White else MaterialTheme.colors.onSurface,
             textAlign = TextAlign.Center
         )
     )
@@ -479,13 +522,20 @@ private fun TimeOutScreen(
             color = timeoutColor,
             letterSpacing = 0.4.sp
         ),
-        modifier = Modifier.clickable(!isAmbientMode, onClick = {
-            when (timeoutState) {
-                is TimerState.Running -> timeoutViewModel.pauseTimer()
-                is TimerState.Paused -> timeoutViewModel.resumeTimer()
-                else -> {}
+        // Long-press only, same rationale as the game clock.
+        modifier = Modifier.pointerInput(isAmbientMode, timeoutState) {
+            if (!isAmbientMode) {
+                detectTapGestures(
+                    onLongPress = {
+                        when (timeoutState) {
+                            is TimerState.Running -> timeoutViewModel.pauseTimer()
+                            is TimerState.Paused -> timeoutViewModel.resumeTimer()
+                            else -> {}
+                        }
+                    }
+                )
             }
-        }),
+        },
     )
     if (!isAmbientMode) {
         Button(
@@ -503,9 +553,15 @@ private fun TimeOutScreen(
 private fun handleStemPrimaryAction(
     timeoutState: TimerState,
     gameClockState: TimerState,
+    inHalftime: Boolean,
     viewModels: TimerScreenViewModels
 ) {
     when {
+        inHalftime -> when (viewModels.halftimeViewModel.state.value) {
+            is TimerState.Running -> viewModels.halftimeViewModel.pauseTimer()
+            is TimerState.Paused -> viewModels.halftimeViewModel.resumeTimer()
+            else -> {}
+        }
         timeoutState in listOf(TimerState.Running, TimerState.Paused) -> {
             when (timeoutState) {
                 is TimerState.Running -> viewModels.timeoutViewModel.pauseTimer()

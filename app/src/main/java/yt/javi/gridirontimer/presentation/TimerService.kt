@@ -37,10 +37,17 @@ class TimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (sessions.current == null) {
+            // Android 12+ crashes the app if a service started with startForegroundService()
+            // is stopped before startForeground() is called (ForegroundServiceDidNotStartInTimeException).
+            // Promote to foreground first, then stop.
+            showNotification(getString(R.string.status_ready))
             stopSelf(startId)
             return START_NOT_STICKY
         }
         sessions.onServiceUpdate = ::refresh
+        // Force a fresh post; this also covers the notification permission being granted
+        // after the service already started (blocked notifications are not re-shown later).
+        lastMessage = null
         refresh()
         return START_STICKY
     }

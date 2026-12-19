@@ -47,20 +47,27 @@ class TimerUtilsTest {
     }
 
     @Test
-    fun `playSound does not crash when notification volume is zero`() {
+    fun `playSound does not crash when alarm volume is zero`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0)
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
 
         TimerUtils.playSound(context)
     }
 
     @Test
-    fun `playSound does not crash when notification volume is above zero`() {
+    fun `playSound does not crash when alarm volume is above zero`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 1, 0)
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 1, 0)
 
         TimerUtils.playSound(context)
+    }
+
+    @Test
+    fun `alert vibrates and plays sound without crashing`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        TimerUtils.alert(context, pulses = 1)
+        TimerUtils.alert(context, pulses = 3)
     }
 }

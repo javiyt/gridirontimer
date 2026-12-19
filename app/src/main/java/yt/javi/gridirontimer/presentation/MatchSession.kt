@@ -20,8 +20,15 @@ import yt.javi.gridirontimer.presentation.viewmodel.TimerState
 import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
 import yt.javi.gridirontimer.presentation.viewmodel.TimerViewModel
 import yt.javi.gridirontimer.presentation.views.TimerScreenViewModels
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class TimerApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Load persisted timer settings before any session or screen reads them.
+        AppTimerSettings.init(this)
+    }
+
     internal val sessions by lazy { MatchSessions(this) }
 }
 
@@ -29,17 +36,64 @@ internal class Match(
     val duration: Long,
     val flag: Boolean,
     val config: TimerConfig,
-    scheduler: CountdownScheduler
+    scheduler: CountdownScheduler,
+    initialPeriod: Int = 1
 ) {
     val game = TimerViewModel(scheduler, config)
     val play = PlayClockViewModel(scheduler, config)
     val seven = PlayClockViewModel(scheduler, config)
     val timeout = TimeoutViewModel(scheduler, config)
-    val clocks = mapOf("game" to game, "play" to play, "seven" to seven, "timeout" to timeout)
-    val models = TimerScreenViewModels(game, play, seven, timeout)
+    val halftime = TimerViewModel(scheduler, config)
+
+    // Flag: two halves (halftime after the 1st). Tackle: four quarters (halftime after the 2nd).
+    val periodCount get() = if (flag) 2 else 4
+    val halftimeAfter get() = if (flag) 1 else 2
+    val period = MutableStateFlow(initialPeriod.coerceIn(1, periodCount))
+
+    val clocks = mapOf(
+        "game" to game, "play" to play, "seven" to seven,
+        "timeout" to timeout, "halftime" to halftime
+    )
+    val models = TimerScreenViewModels(game, play, seven, timeout, halftime, period)
+
+    val inHalftime get() = halftime.state.value == TimerState.Running || halftime.state.value == TimerState.Paused
     val running get() = clocks.values.any { it.state.value == TimerState.Running }
-    val complete get() = game.state.value == TimerState.Finished && !running &&
-        clocks.values.none { it.state.value == TimerState.Paused }
+    val complete get() = game.state.value == TimerState.Finished && period.value >= periodCount &&
+        !running && clocks.values.none { it.state.value == TimerState.Paused }
+
+    init {
+        // A period ending either opens halftime or rolls straight into the next period.
+        game.onFinish = {
+            when {
+                period.value >= periodCount -> {} // final period: the match completes
+                period.value == halftimeAfter -> halftime.startTimer(config.halftimeDurationMs)
+                else -> advancePeriod()
+            }
+        }
+        halftime.onFinish = { advancePeriod() }
+    }
+
+    private fun advancePeriod() {
+        if (period.value >= periodCount) return
+        period.value += 1
+        game.reset(duration)
+    }
+
+    /**
+     * Completes a period transition that was cut short by process death. A clock restored as
+     * Finished never fires onFinish again, so the half/quarter hand-off is reconciled here.
+     */
+    fun settlePeriodAfterRestore() {
+        if (game.state.value != TimerState.Finished || period.value >= periodCount) return
+        val hs = halftime.state.value
+        if (hs == TimerState.Running || hs == TimerState.Paused) return // halftime still live
+        if (period.value == halftimeAfter) {
+            if (hs == TimerState.Idle) halftime.startTimer(config.halftimeDurationMs)
+            else advancePeriod()
+        } else {
+            advancePeriod()
+        }
+    }
 
     // Alerts belong to the match, including while the Activity is stopped or in ambient mode.
     fun alerts(vibrate: (Int) -> Unit) {
@@ -83,13 +137,20 @@ internal class MatchSessions(
                 twoMinuteWarningStartMs = prefs.getLong("warning", 120_000),
                 twoMinuteWarningEndMs = prefs.getLong("warningEnd", 115_000)
             )
-            val match = Match(prefs.getLong("duration", 0), prefs.getBoolean("flag", false), config, scheduler)
+            val match = Match(
+                prefs.getLong("duration", 0),
+                prefs.getBoolean("flag", false),
+                config,
+                scheduler,
+                prefs.getInt("period", 1)
+            )
             // elapsedRealtime resets on reboot. Only then fall back to the wall-clock delta.
             val offset = if (boot == prefs.getInt("boot", -1)) 0L else {
                 scheduler.now() - prefs.getLong("elapsed", 0) -
                     (wallTime() - prefs.getLong("wall", 0)).coerceAtLeast(0)
             }
             match.clocks.forEach { (key, clock) -> clock.restore(readClock(key, offset)) }
+            match.settlePeriodAfterRestore()
             attach(match)
         }
     }
@@ -100,7 +161,7 @@ internal class MatchSessions(
 
     private fun attach(match: Match) {
         current = match
-        match.alerts { TimerUtils.vibrate(app, it) }
+        match.alerts { TimerUtils.alert(app, it) }
         match.clocks.values.forEach { clock ->
             clock.onChange = { if (current === match) save(match) }
         }
@@ -120,6 +181,7 @@ internal class MatchSessions(
         prefs.edit {
             putLong("duration", match.duration)
             putBoolean("flag", match.flag)
+            putInt("period", match.period.value)
             putLong("timeoutMs", match.config.timeoutDurationMs)
             putLong("warning", match.config.twoMinuteWarningStartMs)
             putLong("warningEnd", match.config.twoMinuteWarningEndMs)

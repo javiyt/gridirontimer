@@ -70,7 +70,7 @@ open class TimerViewModel(
         onChange()
     }
 
-    protected fun reset(duration: Long) {
+    internal fun reset(duration: Long) {
         _presetDuration.value = null
         setStopped(TimerState.Idle, duration)
         onChange()

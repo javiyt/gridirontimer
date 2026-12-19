@@ -5,8 +5,11 @@
 
 package yt.javi.gridirontimer.presentation
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,12 +17,15 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavType
@@ -53,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private val releaseDisplay = Runnable {
         if (sessions.idle) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
+    private lateinit var notificationPermissionRequest: ActivityResultLauncher<String>
 
     private fun updateDisplay() {
         mainHandler.removeCallbacks(releaseDisplay)
@@ -67,6 +74,16 @@ class MainActivity : ComponentActivity() {
     private fun ensureService() {
         if (sessions.current != null && sessions.onServiceUpdate == null) {
             startForegroundService(Intent(this, TimerService::class.java))
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -109,8 +126,19 @@ class MainActivity : ComponentActivity() {
             // Handling for environments where Wearable classes are missing (e.g. some unit tests)
         }
 
+        notificationPermissionRequest = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            // Notifications posted while the permission was denied stay blocked, so after
+            // a grant we make the running service re-post its ongoing activity.
+            if (granted && sessions.current != null) {
+                startForegroundService(Intent(this, TimerService::class.java))
+            }
+        }
+
         keepOn = displayPrefs.getBoolean("keepOn", true)
         updateDisplay()
+        requestNotificationPermission()
         setContent {
             GridironTimerTheme {
                 WearApp(isAmbientMode)

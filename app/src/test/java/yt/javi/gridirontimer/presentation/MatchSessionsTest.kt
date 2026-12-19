@@ -84,7 +84,7 @@ class MatchSessionsTest {
     }
 
     @Test
-    fun gameExpiryWaitsForOtherClocksAndDoesNotResurrect() {
+    fun gameExpiryRollsIntoNextQuarterWithoutResurrectingOrEndingMatch() {
         val store = load()
         store.begin(5_000, false)
         val match = checkNotNull(store.current)
@@ -92,10 +92,37 @@ class MatchSessionsTest {
         match.play.startTimer(25_000)
         scheduler.elapsed = 6_000
         val recovered = load()
-        assertEquals(TimerState.Finished, recovered.current?.game?.state?.value)
-        assertEquals(19_000L, recovered.current?.play?.time?.value)
+        val m = checkNotNull(recovered.current)
+        // The 1st quarter expired and rolled into the 2nd: the game clock is rearmed
+        // (Idle), not resurrected, and the open match is not ended by the expiry.
+        assertEquals(4, m.periodCount)
+        assertEquals(2, m.period.value)
+        assertEquals(TimerState.Idle, m.game.state.value)
+        assertEquals(5_000L, m.game.time.value)
+        assertEquals(19_000L, m.play.time.value)
+        assertFalse(m.complete)
+    }
+
+    @Test
+    fun matchCompletesOnlyAfterFinalHalfFollowingHalftime() {
+        val store = load()
+        store.begin(5_000, true)
+        val match = checkNotNull(store.current)
+        assertEquals(1, match.period.value)
+        match.game.startTimer(match.duration)
         scheduler.latest().finish()
-        assertNull(recovered.current)
+        // 1st half over -> halftime opens automatically, the period is unchanged.
+        assertEquals(1, match.period.value)
+        assertTrue(match.inHalftime)
+        scheduler.latest().finish()
+        // Halftime over -> the 2nd half is armed and waiting, not yet running.
+        assertEquals(2, match.period.value)
+        assertEquals(TimerState.Idle, match.game.state.value)
+        assertFalse(match.inHalftime)
+        match.game.startTimer(match.duration)
+        scheduler.latest().finish()
+        // Final half over -> the match completes and is cleaned up.
+        assertNull(store.current)
         assertNull(load().current)
     }
 
@@ -112,7 +139,11 @@ class MatchSessionsTest {
         scheduler.elapsed += 5_000
         assertEquals(40_000L, load(2).current?.game?.time?.value)
         scheduler.elapsed += 40_000
-        assertNull(load(2).current)
+        val afterRebootExpiry = load(2)
+        // The 1st half expired after the reboot recovery; it rolls into halftime, so the
+        // match is still open. The wall-clock offset never extended or resurrected it.
+        assertEquals(1, afterRebootExpiry.current?.period?.value)
+        assertTrue(checkNotNull(afterRebootExpiry.current).inHalftime)
     }
 
     @Test

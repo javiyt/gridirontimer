@@ -21,7 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
@@ -71,10 +71,7 @@ internal fun MainScreen(
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 250f),
         label = "tackle_scale"
     )
-    val bg = Brush.radialGradient(
-        colors = listOf(Color(0xFF16243A), MaterialTheme.colors.background),
-        radius = 360f
-    )
+    val bg = backgroundGradientBrush(Color(0xFF16243A))
     Box(
         modifier = Modifier
             .fillMaxSize()
