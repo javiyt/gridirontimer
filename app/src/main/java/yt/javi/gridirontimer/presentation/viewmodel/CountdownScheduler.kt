@@ -8,6 +8,8 @@ interface CountdownHandle {
 }
 
 interface CountdownScheduler {
+    fun now(): Long = android.os.SystemClock.elapsedRealtime()
+
     fun create(
         durationMs: Long,
         intervalMs: Long = 1_000L,
