@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.RingtoneManager.TYPE_NOTIFICATION
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibrationEffect.DEFAULT_AMPLITUDE
 import android.os.Vibrator
@@ -36,7 +37,7 @@ object TimerUtils {
         }
 
         if (pulses <= 1) {
-            vibrator.vibrate(VibrationEffect.createOneShot(250, DEFAULT_AMPLITUDE))
+            vibrator.timerAlert(VibrationEffect.createOneShot(250, DEFAULT_AMPLITUDE))
             return
         }
 
@@ -47,7 +48,17 @@ object TimerUtils {
                 timings.add(120L)
             }
         }
-        vibrator.vibrate(VibrationEffect.createWaveform(timings.toLongArray(), -1))
+        vibrator.timerAlert(VibrationEffect.createWaveform(timings.toLongArray(), -1))
+    }
+
+    private fun Vibrator.timerAlert(effect: VibrationEffect) {
+        // Background timer alerts need an explicit usage when the watch face is visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        }
     }
 
     fun playSound(context: Context) {

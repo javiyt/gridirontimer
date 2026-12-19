@@ -1,6 +1,9 @@
 package yt.javi.gridirontimer.presentation.viewmodel
 
 class FakeCountdownScheduler : CountdownScheduler {
+    var elapsed = 0L
+    override fun now() = elapsed
+
     val timers = mutableListOf<FakeCountdownHandle>()
 
     override fun create(

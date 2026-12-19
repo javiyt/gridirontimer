@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,7 +36,12 @@ import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 
 @Composable
-fun CustomTimerScreen(navController: NavController) {
+fun CustomTimerScreen(
+    navController: NavController,
+    keepScreenOn: Boolean,
+    onSaveDisplay: (Boolean) -> Unit
+) {
+    var alwaysOn by remember { mutableStateOf(keepScreenOn) }
     var flagMinutes by remember { mutableIntStateOf((AppTimerSettings.flagGameDurationMs / 60_000L).toInt()) }
     var tackleMinutes by remember { mutableIntStateOf((AppTimerSettings.tackleGameDurationMs / 60_000L).toInt()) }
     var timeoutSeconds by remember { mutableIntStateOf((AppTimerSettings.timeoutDurationMs / 1_000L).toInt()) }
@@ -97,6 +103,17 @@ fun CustomTimerScreen(navController: NavController) {
                 onIncrease = { timeoutSeconds += 5 }
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { alwaysOn = !alwaysOn },
+                modifier = Modifier.width(132.dp).height(40.dp),
+                colors = ButtonDefaults.secondaryButtonColors()
+            ) {
+                Text(
+                    stringResource(if (alwaysOn) R.string.screen_on else R.string.screen_auto),
+                    fontSize = 13.sp
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = {
@@ -104,6 +121,7 @@ fun CustomTimerScreen(navController: NavController) {
                     AppTimerSettings.tackleGameDurationMs = tackleMinutes * 60L * 1_000L
                     AppTimerSettings.timeoutDurationMs = timeoutSeconds * 1_000L
                     AppTimerSettings.twoMinuteWarningMs = twoMinuteWarningMinutes * 60L * 1_000L
+                    onSaveDisplay(alwaysOn)
                     navController.popBackStack()
                 },
                 modifier = Modifier.width(110.dp),

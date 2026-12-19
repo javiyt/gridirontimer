@@ -1,7 +1,5 @@
 package yt.javi.gridirontimer.presentation.views
 
-import android.annotation.SuppressLint
-import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,8 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,21 +31,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavController
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
-import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import androidx.wear.tooling.preview.devices.WearDevices
 import yt.javi.gridirontimer.R
-import yt.javi.gridirontimer.presentation.TimerService
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfigs
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
-import yt.javi.gridirontimer.presentation.viewmodel.TimerRules
 import yt.javi.gridirontimer.presentation.viewmodel.TimerState
 import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
 import yt.javi.gridirontimer.presentation.viewmodel.TimerViewModel
@@ -92,33 +83,14 @@ private enum class FlagActiveButton {
 }
 
 @Composable
-fun createTimerScreenViewModels(): TimerScreenViewModels = TimerScreenViewModels(
-    gameClockViewModel = viewModel(),
-    playClockViewModel = viewModel(key = "play_clock"),
-    sevenSecondClockViewModel = viewModel(key = "seven_second_clock"),
-    timeoutViewModel = viewModel(),
-)
-
-@SuppressLint("StateFlowValueCalledInComposition")
-@Composable
 fun TimerScreen(
     duration: Long,
-    navController: NavController,
     isFlagMode: Boolean,
     timerConfig: TimerConfig = TimerConfigs.Default,
-    viewModels: TimerScreenViewModels = createTimerScreenViewModels(),
+    viewModels: TimerScreenViewModels,
     isAmbientMode: Boolean = false,
     stemHandlerCallbacks: StemHandlerCallbacks = StemHandlerCallbacks(),
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose {
-            view.keepScreenOn = false
-            context.stopService(Intent(context, TimerService::class.java))
-        }
-    }
     val gameClockState by viewModels.gameClockViewModel.state.collectAsState()
     val gameClockRemaining by viewModels.gameClockViewModel.time.collectAsState()
     val playClockState by viewModels.playClockViewModel.state.collectAsState()
@@ -129,17 +101,6 @@ fun TimerScreen(
     val timeoutState by viewModels.timeoutViewModel.state.collectAsState()
     val timeoutTimeRemaining by viewModels.timeoutViewModel.time.collectAsState()
     
-    LaunchedEffect(gameClockState, playClockState, sevenSecondClockState, timeoutState) {
-        val isAnyTimerRunning = gameClockState is TimerState.Running || 
-                                playClockState is TimerState.Running || 
-                                sevenSecondClockState is TimerState.Running || 
-                                timeoutState is TimerState.Running
-        
-        if (isAnyTimerRunning) {
-            context.startForegroundService(Intent(context, TimerService::class.java))
-        }
-    }
-
     val activePlayClockState = resolveActivePlayClockState(isFlagMode, sevenSecondClockState, playClockState)
     val activePlayClockRemaining = resolveActivePlayClockRemaining(isFlagMode, sevenSecondClockState, sevenSecondClockRemaining, playClockRemaining)
     val flagActiveButton = resolveFlagActiveButton(sevenSecondClockState, playClockState)
@@ -204,18 +165,6 @@ fun TimerScreen(
         onDispose { stemHandlerCallbacks.onPrimaryLongChange?.invoke(null) }
     }
 
-    // Store the duration for later start when user taps on the time display
-    LaunchedEffect(key1 = Unit) {
-        // Timer is not started automatically anymore
-        // User must tap on the game clock time display to start it
-    }
-
-    if (gameClockState is TimerState.Finished) {
-        LaunchedEffect(key1 = Unit) {
-            navController.popBackStack()
-        }
-    }
-
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -240,71 +189,38 @@ fun TimerScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 if (timeoutState !in listOf(TimerState.Running, TimerState.Paused)) {
-            GameAndPlayClockScreen(
-                isFlagMode,
-                GameAndPlayClockScreenState(
-                    gameClockRemaining,
+                    GameAndPlayClockScreen(
+                        isFlagMode,
+                        GameAndPlayClockScreenState(
+                            gameClockRemaining,
                             gameClockState,
                             viewModels.gameClockViewModel,
                             viewModels.playClockViewModel,
-                    activePlayClockState,
-                    activePlayClockRemaining,
-                    viewModels.timeoutViewModel
-                ),
+                            activePlayClockState,
+                            activePlayClockRemaining,
+                            viewModels.timeoutViewModel
+                        ),
                         GameAndPlayClockScreenCallbacks(
                             startFlagPlayClock25,
                             startSevenSecondClock,
                             resetFlagTimers
                         ),
-                playClockPresetDuration = playClockPresetDuration,
-                flagActiveButton = flagActiveButton,
-                gameClockDuration = duration,
-                timeoutDurationMs = timerConfig.timeoutDurationMs,
-                isAmbientMode = isAmbientMode
+                        playClockPresetDuration = playClockPresetDuration,
+                        flagActiveButton = flagActiveButton,
+                        gameClockDuration = duration,
+                        timeoutDurationMs = timerConfig.timeoutDurationMs,
+                        isAmbientMode = isAmbientMode
                     )
                 } else {
                     TimeOutScreen(
                         timeoutTimeRemaining, 
                         timeoutState, 
                         viewModels.timeoutViewModel, 
-                        gameClockRemaining,
+                        if (gameClockState == TimerState.Idle) duration else gameClockRemaining,
                         isAmbientMode = isAmbientMode
                     )
                 }
             }
-        }
-    }
-
-    LaunchedEffect(key1 = gameClockRemaining) {
-        if (
-            (gameClockRemaining.isTwoMinutesWarning(timerConfig) || gameClockRemaining.isFinalSeconds(timerConfig)) &&
-            gameClockState is TimerState.Running && !isAmbientMode
-        ) {
-            if (gameClockRemaining.isTwoMinutesWarning(timerConfig)) {
-                TimerUtils.vibrate(context, pulses = 5)
-            } else {
-                TimerUtils.vibrate(context)
-            }
-        }
-    }
-    LaunchedEffect(key1 = activePlayClockRemaining) {
-        if (TimerRules.shouldVibratePlayClockWarning(activePlayClockRemaining, activePlayClockState, timerConfig) && !isAmbientMode) {
-            TimerUtils.vibrate(context)
-        }
-    }
-    LaunchedEffect(key1 = timeoutTimeRemaining) {
-        if (TimerRules.shouldVibrateTimeoutWarning(timeoutTimeRemaining, timeoutState, timerConfig) && !isAmbientMode) {
-            TimerUtils.vibrate(context, pulses = 2)
-        }
-    }
-    LaunchedEffect(key1 = timeoutState) {
-        if (TimerRules.shouldVibrateOnTimeoutFinish(timeoutState) && !isAmbientMode) {
-            TimerUtils.vibrate(context, pulses = 3)
-        }
-    }
-    LaunchedEffect(key1 = sevenSecondClockState) {
-        if (TimerRules.shouldVibrateOnSevenSecondFinish(isFlagMode, sevenSecondClockState) && !isAmbientMode) {
-            TimerUtils.vibrate(context, pulses = 3)
         }
     }
 }
@@ -327,7 +243,7 @@ private fun GameAndPlayClockScreen(
         gameClockDuration = gameClockDuration,
         isAmbientMode = isAmbientMode
     )
-    if (state.gameClockState !is TimerState.Finished && !isAmbientMode) {
+    if (!isAmbientMode) {
         Spacer(modifier = Modifier.height(10.dp))
         PlayClockSelector(
             isFlagMode = isFlagMode,
@@ -664,7 +580,9 @@ fun TimerPreview() {
     GridironTimerTheme {
         TimerScreen(
             duration = TimerConfigs.Default.flagGameDurationMs,
-            rememberSwipeDismissableNavController(),
+            viewModels = TimerScreenViewModels(
+                viewModel(), viewModel(key = "play_clock"), viewModel(key = "seven_second_clock"), viewModel()
+            ),
             isFlagMode = true
         )
     }
@@ -699,9 +617,3 @@ private fun resolveFlagActiveButton(
     playClockState in listOf(TimerState.Running, TimerState.Paused) -> FlagActiveButton.TWENTY_FIVE
     else -> FlagActiveButton.NONE
 }
-
-private fun Long.isTwoMinutesWarning(config: TimerConfig = TimerConfigs.Default) =
-    this in config.twoMinuteWarningEndMs..config.twoMinuteWarningStartMs
-
-private fun Long.isFinalSeconds(config: TimerConfig = TimerConfigs.Default) =
-    this <= config.playClockWarningMs

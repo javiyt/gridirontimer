@@ -40,11 +40,18 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import androidx.wear.tooling.preview.devices.WearDevices
 import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.MainActivity.Screen
+import yt.javi.gridirontimer.presentation.Match
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 
 @Composable
-fun MainScreen(navController: NavController) {
+internal fun MainScreen(
+    navController: NavController,
+    match: Match? = null,
+    onBegin: (Long, Boolean) -> Unit = { _, _ -> },
+    onEnd: () -> Unit = {}
+) {
+    var confirming by remember(match) { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
     val flagDurationMs = AppTimerSettings.flagGameDurationMs
     val tackleDurationMs = AppTimerSettings.tackleGameDurationMs
@@ -93,45 +100,66 @@ fun MainScreen(navController: NavController) {
                     )
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = { navController.navigate(Screen.Timer.createRoute(flagDurationMs, isFlagMode = true)) },
-                    modifier = Modifier
-                        .width(124.dp)
-                        .height(44.dp)
-                        .scale(topButtonScale),
-                    colors = ButtonDefaults.primaryButtonColors()
-                ) {
-                    Text(
-                        text = stringResource(R.string.flag),
-                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = { navController.navigate(Screen.Timer.createRoute(tackleDurationMs, isFlagMode = false)) },
-                    modifier = Modifier
-                        .width(124.dp)
-                        .height(44.dp)
-                        .scale(bottomButtonScale),
-                    colors = ButtonDefaults.secondaryButtonColors()
-                ) {
-                    Text(
-                        text = stringResource(R.string.tackle),
-                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = { navController.navigate(Screen.CustomTimer.route) },
-                    modifier = Modifier
-                        .width(124.dp)
-                        .height(36.dp),
-                    colors = ButtonDefaults.secondaryButtonColors()
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings),
-                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    )
+                if (match != null) {
+                    Button(
+                        onClick = {
+                            confirming = false
+                            navController.navigate(Screen.Timer.createRoute(match.duration, match.flag))
+                        },
+                        modifier = Modifier.width(124.dp).height(44.dp)
+                    ) { Text(stringResource(R.string.resume)) }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { if (confirming) onEnd() else confirming = true },
+                        modifier = Modifier.width(124.dp).height(44.dp),
+                        colors = ButtonDefaults.secondaryButtonColors()
+                    ) {
+                        Text(
+                            stringResource(if (confirming) R.string.confirm_end else R.string.end_match),
+                            fontSize = 14.sp
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = { onBegin(flagDurationMs, true) },
+                        modifier = Modifier
+                            .width(124.dp)
+                            .height(44.dp)
+                            .scale(topButtonScale),
+                        colors = ButtonDefaults.primaryButtonColors()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.flag),
+                            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { onBegin(tackleDurationMs, false) },
+                        modifier = Modifier
+                            .width(124.dp)
+                            .height(44.dp)
+                            .scale(bottomButtonScale),
+                        colors = ButtonDefaults.secondaryButtonColors()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tackle),
+                            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { navController.navigate(Screen.CustomTimer.route) },
+                        modifier = Modifier
+                            .width(124.dp)
+                            .height(36.dp),
+                        colors = ButtonDefaults.secondaryButtonColors()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings),
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        )
+                    }
                 }
             }
         }

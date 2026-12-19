@@ -27,4 +27,9 @@
     <string name="timeout_clock">Timeout clock</string>
     <string name="save">Save</string>
     <string name="two_minute_warning">2 minute warning</string>
+    <string name="match_open">Match open</string>
+    <string name="end_match">End match</string>
+    <string name="confirm_end">Confirm end</string>
+    <string name="screen_on">Keep screen on</string>
+    <string name="screen_auto">Wrist wake</string>
 </resources>

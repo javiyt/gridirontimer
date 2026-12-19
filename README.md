@@ -99,7 +99,15 @@ The app features an intuitive button layout optimized for on-wrist operation:
 - **Reset**: Quickly return a timer to its default duration
 - **Play Clock Controls**: One-tap access to start the 25-second (flag) or 40-second (tackle) play clock
 - **Timeout Timer**: Launch the 60-second timeout clock with a single tap
-- **Back**: Return to the main menu to select a different mode
+- Swipe back to see **Resume** and **End match**. The clocks keep their current state. Tap **End match** and then **Confirm end** to discard the session before changing modes.
+
+#### Match recovery on Wear OS 3
+
+Selecting **Flag** or **Tackle** opens a match. Pausing all clocks, leaving the app, or dismissing the timer screen preserves the session. Tap the ongoing notification to return. The period ends automatically when the game clock reaches zero and no other clock is running or paused. After 60 seconds on the main menu without a match the service stops. Editing settings interrupts the wait. Selecting another mode during that minute cancels shutdown.
+
+In **Settings**, tap the display option to switch between **Keep screen on** (default) and **Wrist wake**, then tap **Save**. The first option uses more battery. For the second, enable tilt-to-wake in the watch settings. Wear OS 3 may still return to the watch face. Use the notification or reopen the app if that happens.
+
+Running clocks use elapsed time including sleep. Paused clocks keep their remaining milliseconds. If Android ends the process, reopening the app restores the last saved match. Alerts cannot fire while the process is absent. After a watch reboot recovery uses the wall clock, so check the time if the system clock changed. Clearing app data removes the saved match.
 
 #### **Physical Watch Buttons**
 
