@@ -5,7 +5,11 @@
 
 package yt.javi.gridirontimer.presentation
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,10 +17,17 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.wear.ambient.AmbientLifecycleObserver
@@ -24,7 +35,6 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
-import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.views.CustomTimerScreen
 import yt.javi.gridirontimer.presentation.views.MainScreen
 import yt.javi.gridirontimer.presentation.views.StemHandlerCallbacks
@@ -41,6 +51,51 @@ class MainActivity : ComponentActivity() {
     private var pendingSinglePress: Runnable? = null
     private var pendingDoublePress: Runnable? = null
     private var stemPrimaryDownTime = 0L
+
+    private val sessions get() = (application as TimerApplication).sessions
+    private val displayPrefs by lazy { getSharedPreferences("display", MODE_PRIVATE) }
+    private var keepOn by mutableStateOf(true)
+    private var resumeRequest by mutableIntStateOf(0)
+    private val releaseDisplay = Runnable {
+        if (sessions.idle) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    private lateinit var notificationPermissionRequest: ActivityResultLauncher<String>
+
+    private fun updateDisplay() {
+        mainHandler.removeCallbacks(releaseDisplay)
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (sessions.idle) mainHandler.postDelayed(releaseDisplay, HOME_IDLE_MS)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    private fun ensureService() {
+        if (sessions.current != null && sessions.onServiceUpdate == null) {
+            startForegroundService(Intent(this, TimerService::class.java))
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ensureService()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        resumeRequest++
+    }
 
     private var isAmbientMode by mutableStateOf(false)
 
@@ -71,7 +126,19 @@ class MainActivity : ComponentActivity() {
             // Handling for environments where Wearable classes are missing (e.g. some unit tests)
         }
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        notificationPermissionRequest = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            // Notifications posted while the permission was denied stay blocked, so after
+            // a grant we make the running service re-post its ongoing activity.
+            if (granted && sessions.current != null) {
+                startForegroundService(Intent(this, TimerService::class.java))
+            }
+        }
+
+        keepOn = displayPrefs.getBoolean("keepOn", true)
+        updateDisplay()
+        requestNotificationPermission()
         setContent {
             GridironTimerTheme {
                 WearApp(isAmbientMode)
@@ -166,6 +233,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(releaseDisplay)
         pendingSinglePress?.let { mainHandler.removeCallbacks(it) }
         pendingDoublePress?.let { mainHandler.removeCallbacks(it) }
         pendingSinglePress = null
@@ -188,26 +256,35 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun WearApp(isAmbient: Boolean) {
         val navController = rememberSwipeDismissableNavController()
+        val match = sessions.current
+        LaunchedEffect(match, keepOn) { updateDisplay() }
         SwipeDismissableNavHost(
             navController = navController,
             startDestination = Screen.Main.route
         ) {
-            composable(Screen.Main.route) { MainScreen(navController) }
+            composable(Screen.Main.route) {
+                MainScreen(
+                    navController, sessions.current,
+                    onBegin = { duration, flag ->
+                        sessions.begin(duration, flag)
+                        ensureService()
+                    },
+                    onEnd = sessions::end
+                )
+            }
             composable(
                 route = Screen.Timer.route,
                 arguments = listOf(
                     navArgument("duration") { type = NavType.LongType },
                     navArgument("mode") { type = NavType.StringType }
                 )
-            ) { navBackStackEntry ->
-                val duration = navBackStackEntry.arguments?.getLong("duration") ?: 0L
-                val mode = navBackStackEntry.arguments?.getString("mode") ?: "flag"
-                val isFlagMode = parseIsFlagMode(mode)
+            ) {
+                val active = sessions.current ?: return@composable
                 TimerScreen(
-                    duration = duration,
-                    navController = navController,
-                    isFlagMode = isFlagMode,
-                    timerConfig = AppTimerSettings.asTimerConfig(),
+                    duration = active.duration,
+                    isFlagMode = active.flag,
+                    timerConfig = active.config,
+                    viewModels = active.models,
                     isAmbientMode = isAmbient,
                     stemHandlerCallbacks = StemHandlerCallbacks(
                         onPrimaryChange = { handler -> onStemPrimaryPressed = handler },
@@ -217,7 +294,32 @@ class MainActivity : ComponentActivity() {
                     )
                 )
             }
-            composable(Screen.CustomTimer.route) { CustomTimerScreen(navController) }
+            composable(Screen.CustomTimer.route) {
+                LifecycleResumeEffect(Unit) {
+                    sessions.editingSettings = true
+                    updateDisplay()
+                    onPauseOrDispose {
+                        sessions.editingSettings = false
+                        updateDisplay()
+                    }
+                }
+                CustomTimerScreen(navController, keepOn) { enabled ->
+                    keepOn = enabled
+                    displayPrefs.edit { putBoolean("keepOn", enabled) }
+                }
+            }
+        }
+        // Restore a cold launch or notification tap, but let a deliberate swipe show Resume / End.
+        LaunchedEffect(match, resumeRequest) {
+            val route = navController.currentDestination?.route
+            if (match != null && route != Screen.Timer.route) {
+                navController.navigate(Screen.Timer.createRoute(match.duration, match.flag)) {
+                    popUpTo(Screen.Main.route)
+                    launchSingleTop = true
+                }
+            } else if (match == null && route == Screen.Timer.route) {
+                navController.popBackStack(Screen.Main.route, inclusive = false)
+            }
         }
     }
 

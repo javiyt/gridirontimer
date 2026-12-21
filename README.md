@@ -30,10 +30,13 @@ Whether you're managing the official game clock, monitoring the offense's play c
 ## Key Features
 
 - **Dual Game Modes**: Support for Flag Football (20-minute halves with 25-second play clocks) and Tackle Football (12-minute quarters with 40-second play clocks)
+- **Halftime & Period Tracking**: The game clock follows each half (Flag) or quarter (Tackle) and always shows which period is in progress. A configurable halftime clock opens automatically after the first half (Flag) or the second quarter (Tackle).
 - **Multiple Concurrent Timers**: Run the game clock, play clock, and timeout simultaneously
-- **Custom Timer Duration**: Adjust flag and tackle game durations to suit your league's rules
+- **Custom Timer Duration**: Adjust flag and tackle game durations, the halftime clock, and the timeout to suit your league's rules
+- **Settings Are Remembered**: Your configured durations and display preferences are saved and survive Wear OS reclaiming the background process
 - **Quick-Start Controls**: One-tap access to the most common timer operations
 - **Clear Visual Feedback**: Large, easy-to-read countdown display with visual alerts as time runs out
+- **Black & White Battery Mode**: An optional grayscale display maximises contrast and minimises power draw on the AMOLED panel
 - **No Internet Required**: Works completely offline
 - **Optimized for Wrist Display**: Designed specifically for the small screen of a smartwatch
 
@@ -43,7 +46,7 @@ Whether you're managing the official game clock, monitoring the offense's play c
 
 ### The Timers
 
-GridironTimer manages three primary timers that referees need to control:
+GridironTimer manages the timers referees need to control:
 
 #### 1. **Game Clock** (Main Countdown)
 
@@ -66,6 +69,11 @@ GridironTimer manages three primary timers that referees need to control:
 
 - **Duration**: 7 seconds
 - **Purpose**: Additional precision timing in certain flag football situations
+
+#### 5. **Halftime Clock**
+
+- **Duration**: Configurable (default 10 minutes)
+- **Purpose**: Opens automatically when a period that is followed by a break ends — the first half in Flag mode, the second quarter in Tackle mode. The display switches to the halftime countdown and the period indicator reads **HALFTIME**. When it expires the next period is armed and waiting; long-press the game clock to start it.
 
 ### Game Modes
 
@@ -95,11 +103,21 @@ The app features an intuitive button layout optimized for on-wrist operation:
 
 #### **During Play** (Timer Screen)
 
-- **Start/Pause**: Tap the timer display or use physical watch buttons to start or pause any active timer
-- **Reset**: Quickly return a timer to its default duration
+- **Start/Pause/Resume**: Long-press the game clock to start, pause, or resume it. A brief tap is deliberately ignored so rain, a sleeve, or a phantom touch cannot disturb the match. The crown/stem button also pauses and resumes immediately.
+- **Period Indicator**: The game clock shows the period in progress — **1ST HALF** / **2ND HALF** in Flag mode, **Q1**–**Q4** in Tackle mode, and **HALFTIME** during the break.
 - **Play Clock Controls**: One-tap access to start the 25-second (flag) or 40-second (tackle) play clock
 - **Timeout Timer**: Launch the 60-second timeout clock with a single tap
-- **Back**: Return to the main menu to select a different mode
+- Swipe back to see **Resume** and **End match**. The clocks keep their current state. Tap **End match** and then **Confirm end** to discard the session before changing modes.
+
+#### Match recovery on Wear OS 3
+
+Selecting **Flag** or **Tackle** opens a match. Pausing all clocks, leaving the app, or dismissing the timer screen preserves the session. Tap the ongoing notification to return. The match ends automatically once the final period's game clock (the 2nd half in Flag, the 4th quarter in Tackle) reaches zero and no other clock is running or paused. After 60 seconds on the main menu without a match the service stops. Editing settings interrupts the wait. Selecting another mode during that minute cancels shutdown.
+
+In **Settings**, adjust the flag game clock, tackle game clock, 2 minute warning, timeout clock, and the **halftime clock**. Tap the display option to switch between **Keep screen on** (default) and **Wrist wake**, and toggle **Black & white** for a grayscale, lower-power display. Tap **Save** to apply; your values are persisted and restored automatically. The first display option uses more battery. For **Wrist wake**, enable tilt-to-wake in the watch settings. Wear OS 3 may still return to the watch face. Use the notification or reopen the app if that happens.
+
+On first launch the app asks for the **notification permission** (Android 13+). Grant it so the ongoing match notification — your quick way back to a running match — is shown. If you deny it, the match still runs and is recoverable from the app, but the notification stays hidden.
+
+Running clocks use elapsed time including sleep. Paused clocks keep their remaining milliseconds. If Android ends the process, reopening the app restores the last saved match. Alerts cannot fire while the process is absent. After a watch reboot recovery uses the wall clock, so check the time if the system clock changed. Clearing app data removes the saved match.
 
 #### **Physical Watch Buttons**
 

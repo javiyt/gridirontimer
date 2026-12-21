@@ -46,6 +46,7 @@ class TimerViewModelTest {
         val viewModel = TimerViewModel(scheduler)
         viewModel.startTimer(5_000L)
         scheduler.latest().emitTick(4_000L)
+        scheduler.elapsed = 1_000L
 
         viewModel.pauseTimer()
         assertTrue(viewModel.state.value is TimerState.Paused)
@@ -69,13 +70,13 @@ class TimerViewModelTest {
     }
 
     @Test
-    fun `resumeTimer when not paused sets running state`() {
+    fun `resumeTimer when idle cannot create a phantom running clock`() {
         val scheduler = FakeCountdownScheduler()
         val viewModel = TimerViewModel(scheduler)
 
         viewModel.resumeTimer()
 
-        assertTrue(viewModel.state.value is TimerState.Running)
+        assertTrue(viewModel.state.value is TimerState.Idle)
         assertTrue(scheduler.timers.isEmpty())
     }
 

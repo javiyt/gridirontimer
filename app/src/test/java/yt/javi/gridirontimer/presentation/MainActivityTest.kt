@@ -18,6 +18,28 @@ import java.util.concurrent.atomic.AtomicInteger
 class MainActivityTest {
 
     @Test
+    fun idleHomeReleasesTheDisplay() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(HOME_IDLE_MS + 1000))
+        assertEquals(0, activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    @Test
+    fun destroyingActivityKeepsPausedMatchAndWristPreference() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<TimerApplication>()
+        app.getSharedPreferences("display", 0).edit().putBoolean("keepOn", false).apply()
+        app.sessions.begin(720_000, false)
+        val game = app.sessions.current!!.game
+        game.startTimer(720_000)
+        game.pauseTimer()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(0, controller.get().window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        controller.pause().stop().destroy()
+        assertTrue(app.sessions.current?.game === game)
+        assertEquals(yt.javi.gridirontimer.presentation.viewmodel.TimerState.Paused, game.state.value)
+    }
+
+    @Test
     fun `onCreate sets keep screen on flag`() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 

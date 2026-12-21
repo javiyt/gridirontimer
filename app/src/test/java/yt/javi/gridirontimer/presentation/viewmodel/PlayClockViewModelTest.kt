@@ -37,6 +37,7 @@ class PlayClockViewModelTest {
         val viewModel = PlayClockViewModel(scheduler)
         viewModel.startTimer(5_000L)
         scheduler.latest().emitTick(4_000L)
+        scheduler.elapsed = 1_000L
 
         viewModel.pauseTimer()
         assertTrue(viewModel.state.value is TimerState.Paused)
@@ -78,7 +79,7 @@ class PlayClockViewModelTest {
         val viewModel = PlayClockViewModel(scheduler)
         viewModel.startTimer(5_000L)
 
-        val method = viewModel.javaClass.getDeclaredMethod("onCleared")
+        val method = TimerViewModel::class.java.getDeclaredMethod("onCleared")
         method.isAccessible = true
         method.invoke(viewModel)
 

@@ -15,11 +15,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -35,16 +36,20 @@ import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 
 @Composable
-fun CustomTimerScreen(navController: NavController) {
+fun CustomTimerScreen(
+    navController: NavController,
+    keepScreenOn: Boolean,
+    onSaveDisplay: (Boolean) -> Unit
+) {
+    var alwaysOn by remember { mutableStateOf(keepScreenOn) }
     var flagMinutes by remember { mutableIntStateOf((AppTimerSettings.flagGameDurationMs / 60_000L).toInt()) }
     var tackleMinutes by remember { mutableIntStateOf((AppTimerSettings.tackleGameDurationMs / 60_000L).toInt()) }
     var timeoutSeconds by remember { mutableIntStateOf((AppTimerSettings.timeoutDurationMs / 1_000L).toInt()) }
     var twoMinuteWarningMinutes by remember { mutableIntStateOf((AppTimerSettings.twoMinuteWarningMs / 60_000L).toInt()) }
+    var halftimeMinutes by remember { mutableIntStateOf((AppTimerSettings.halftimeDurationMs / 60_000L).toInt()) }
+    var blackAndWhite by remember { mutableStateOf(AppTimerSettings.blackAndWhite) }
 
-    val bg = Brush.radialGradient(
-        colors = listOf(Color(0xFF16243A), MaterialTheme.colors.background),
-        radius = 360f
-    )
+    val bg = backgroundGradientBrush(Color(0xFF16243A))
 
     Box(
         modifier = Modifier
@@ -97,6 +102,36 @@ fun CustomTimerScreen(navController: NavController) {
                 onIncrease = { timeoutSeconds += 5 }
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingStepper(
+                label = stringResource(R.string.halftime_clock),
+                valueText = "$halftimeMinutes min",
+                onDecrease = { halftimeMinutes = (halftimeMinutes - 1).coerceAtLeast(1) },
+                onIncrease = { halftimeMinutes += 1 }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { alwaysOn = !alwaysOn },
+                modifier = Modifier.width(132.dp).height(40.dp),
+                colors = ButtonDefaults.secondaryButtonColors()
+            ) {
+                Text(
+                    stringResource(if (alwaysOn) R.string.screen_on else R.string.screen_auto),
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { blackAndWhite = !blackAndWhite },
+                modifier = Modifier.width(132.dp).height(40.dp),
+                colors = if (blackAndWhite) ButtonDefaults.primaryButtonColors() else ButtonDefaults.secondaryButtonColors()
+            ) {
+                Text(
+                    stringResource(R.string.black_and_white),
+                    fontSize = 13.sp
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = {
@@ -104,6 +139,10 @@ fun CustomTimerScreen(navController: NavController) {
                     AppTimerSettings.tackleGameDurationMs = tackleMinutes * 60L * 1_000L
                     AppTimerSettings.timeoutDurationMs = timeoutSeconds * 1_000L
                     AppTimerSettings.twoMinuteWarningMs = twoMinuteWarningMinutes * 60L * 1_000L
+                    AppTimerSettings.halftimeDurationMs = halftimeMinutes * 60L * 1_000L
+                    AppTimerSettings.blackAndWhite = blackAndWhite
+                    AppTimerSettings.save()
+                    onSaveDisplay(alwaysOn)
                     navController.popBackStack()
                 },
                 modifier = Modifier.width(110.dp),

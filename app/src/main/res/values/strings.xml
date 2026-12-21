@@ -27,4 +27,15 @@
     <string name="timeout_clock">Timeout clock</string>
     <string name="save">Save</string>
     <string name="two_minute_warning">2 minute warning</string>
+    <string name="halftime_clock">Halftime clock</string>
+    <string name="black_and_white">Black &amp; white</string>
+    <string name="first_half">1ST HALF</string>
+    <string name="second_half">2ND HALF</string>
+    <string name="halftime">HALFTIME</string>
+    <string name="quarter">Q%1$d</string>
+    <string name="match_open">Match open</string>
+    <string name="end_match">End match</string>
+    <string name="confirm_end">Confirm end</string>
+    <string name="screen_on">Keep screen on</string>
+    <string name="screen_auto">Wrist wake</string>
 </resources>
