@@ -5,9 +5,9 @@ import android.content.Context.VIBRATOR_MANAGER_SERVICE
 import android.content.Context.VIBRATOR_SERVICE
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.RingtoneManager
-import android.media.RingtoneManager.TYPE_NOTIFICATION
+import android.media.ToneGenerator
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibrationEffect.DEFAULT_AMPLITUDE
 import android.os.Vibrator
@@ -36,7 +36,7 @@ object TimerUtils {
         }
 
         if (pulses <= 1) {
-            vibrator.vibrate(VibrationEffect.createOneShot(250, DEFAULT_AMPLITUDE))
+            vibrator.timerAlert(VibrationEffect.createOneShot(250, DEFAULT_AMPLITUDE))
             return
         }
 
@@ -47,25 +47,40 @@ object TimerUtils {
                 timings.add(120L)
             }
         }
-        vibrator.vibrate(VibrationEffect.createWaveform(timings.toLongArray(), -1))
+        vibrator.timerAlert(VibrationEffect.createWaveform(timings.toLongArray(), -1))
     }
 
-    fun playSound(context: Context) {
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-
-        val ringtone = RingtoneManager.getRingtone(
-            context,
-            RingtoneManager.getDefaultUri(TYPE_NOTIFICATION)
-        ) ?: return
-        ringtone.audioAttributes = audioAttributes
-
-        if (audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION) != 0) {
-            ringtone.play()
+    private fun Vibrator.timerAlert(effect: VibrationEffect) {
+        // Background timer alerts need an explicit usage when the watch face is visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         }
+    }
+
+    private var toneGenerator: ToneGenerator? = null
+
+    /**
+     * Plays a short beep on the alarm stream so alerts stay audible while running even when the
+     * notification stream is muted or the watch is in silent / DND mode (alarm usage bypasses it).
+     * A single [ToneGenerator] is reused for the lifetime of the process.
+     */
+    fun playSound(context: Context) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) return
+        runCatching {
+            val generator = toneGenerator
+                ?: ToneGenerator(AudioManager.STREAM_ALARM, 100).also { toneGenerator = it }
+            generator.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
+        }
+    }
+
+    /** Vibrates and plays an audible beep for a match alert, so it is noticed while running. */
+    fun alert(context: Context, pulses: Int = 1) {
+        vibrate(context, pulses)
+        playSound(context)
     }
 
 }

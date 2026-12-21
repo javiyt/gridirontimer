@@ -47,6 +47,7 @@ class TimeoutViewModelTest {
         val viewModel = TimeoutViewModel(scheduler)
         viewModel.startTimer()
         scheduler.latest().emitTick(40_000L)
+        scheduler.elapsed = 20_000L
 
         viewModel.pauseTimer()
         assertTrue(viewModel.state.value is TimerState.Paused)
@@ -55,7 +56,7 @@ class TimeoutViewModelTest {
         viewModel.resumeTimer()
         assertTrue(viewModel.state.value is TimerState.Running)
         assertEquals(2, scheduler.timers.size)
-        assertEquals(60_000L, scheduler.latest().remainingMs)
+        assertEquals(40_000L, scheduler.latest().remainingMs)
     }
 
     @Test
@@ -98,7 +99,7 @@ class TimeoutViewModelTest {
         val viewModel = TimeoutViewModel(scheduler)
         viewModel.startTimer()
 
-        val method = viewModel.javaClass.getDeclaredMethod("onCleared")
+        val method = TimerViewModel::class.java.getDeclaredMethod("onCleared")
         method.isAccessible = true
         method.invoke(viewModel)
 
