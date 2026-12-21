@@ -161,4 +161,14 @@ dependencies {
     testImplementation(libs.androidx.test.core)
 
     debugImplementation(libs.ui.tooling)
+
+    // play-services-base pulls in androidx.fragment:fragment 1.2.4 transitively, but
+    // registerForActivityResult (used for the notification permission request) requires
+    // Fragment >= 1.3.0. See lint check InvalidFragmentVersionForActivityResult.
+    // Kept below 1.10.0 because that check compares versions as strings ("1.10.0" < "1.3.0").
+    constraints {
+        implementation("androidx.fragment:fragment:1.9.2") {
+            because("registerForActivityResult requires Fragment >= 1.3.0 (lint: InvalidFragmentVersionForActivityResult)")
+        }
+    }
 }
