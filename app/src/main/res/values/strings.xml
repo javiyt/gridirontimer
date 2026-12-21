@@ -16,6 +16,8 @@
     <string name="_40s">40s</string>
     <string name="timeout">TO</string>
     <string name="stop">Stop</string>
+    <string name="skip">Skip</string>
+    <string name="hold_to_start_break">Hold to start break</string>
     <string name="start">Start</string>
     <string name="game_time">Game time: %1$s</string>
     <string name="status_running">RUNNING</string>

@@ -96,6 +96,8 @@ fun TimerScreen(
     viewModels: TimerScreenViewModels,
     isAmbientMode: Boolean = false,
     stemHandlerCallbacks: StemHandlerCallbacks = StemHandlerCallbacks(),
+    onStartHalftime: () -> Unit = {},
+    onSkipHalftime: () -> Unit = {},
 ) {
     val gameClockState by viewModels.gameClockViewModel.state.collectAsState()
     val gameClockRemaining by viewModels.gameClockViewModel.time.collectAsState()
@@ -111,6 +113,11 @@ fun TimerScreen(
     val period by viewModels.period.collectAsState()
 
     val inHalftime = halftimeState is TimerState.Running || halftimeState is TimerState.Paused
+    // The period before the break is over but the break clock has not started: the official
+    // decides whether to open the break (long press) or skip it straight to the next period.
+    val halftimePending = gameClockState is TimerState.Finished &&
+        halftimeState is TimerState.Idle &&
+        period == if (isFlagMode) 1 else 2
     val periodLabel = when {
         inHalftime -> stringResource(R.string.halftime)
         isFlagMode -> if (period == 1) stringResource(R.string.first_half) else stringResource(R.string.second_half)
@@ -207,30 +214,39 @@ fun TimerScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 if (timeoutState !in listOf(TimerState.Running, TimerState.Paused)) {
-                    GameAndPlayClockScreen(
-                        isFlagMode,
-                        GameAndPlayClockScreenState(
-                            displayRemaining,
-                            displayState,
-                            displayViewModel,
-                            viewModels.playClockViewModel,
-                            activePlayClockState,
-                            activePlayClockRemaining,
-                            viewModels.timeoutViewModel
-                        ),
-                        GameAndPlayClockScreenCallbacks(
-                            startFlagPlayClock25,
-                            startSevenSecondClock,
-                            resetFlagTimers
-                        ),
-                        playClockPresetDuration = playClockPresetDuration,
-                        flagActiveButton = flagActiveButton,
-                        gameClockDuration = displayDuration,
-                        timeoutDurationMs = timerConfig.timeoutDurationMs,
-                        periodLabel = periodLabel,
-                        inHalftime = inHalftime,
-                        isAmbientMode = isAmbientMode
-                    )
+                    if (halftimePending) {
+                        HalftimePendingScreen(
+                            isAmbientMode = isAmbientMode,
+                            onStartHalftime = onStartHalftime,
+                            onSkipHalftime = onSkipHalftime
+                        )
+                    } else {
+                        GameAndPlayClockScreen(
+                            isFlagMode,
+                            GameAndPlayClockScreenState(
+                                displayRemaining,
+                                displayState,
+                                displayViewModel,
+                                viewModels.playClockViewModel,
+                                activePlayClockState,
+                                activePlayClockRemaining,
+                                viewModels.timeoutViewModel
+                            ),
+                            GameAndPlayClockScreenCallbacks(
+                                startFlagPlayClock25,
+                                startSevenSecondClock,
+                                resetFlagTimers
+                            ),
+                            playClockPresetDuration = playClockPresetDuration,
+                            flagActiveButton = flagActiveButton,
+                            gameClockDuration = displayDuration,
+                            timeoutDurationMs = timerConfig.timeoutDurationMs,
+                            periodLabel = periodLabel,
+                            inHalftime = inHalftime,
+                            isAmbientMode = isAmbientMode,
+                            onSkipHalftime = onSkipHalftime
+                        )
+                    }
                 } else {
                     TimeOutScreen(
                         timeoutTimeRemaining, 
@@ -256,7 +272,8 @@ private fun GameAndPlayClockScreen(
     timeoutDurationMs: Long,
     periodLabel: String,
     inHalftime: Boolean,
-    isAmbientMode: Boolean = false
+    isAmbientMode: Boolean = false,
+    onSkipHalftime: () -> Unit = {}
 ) {
     GameClockDisplay(
         gameClockRemaining = state.gameClockRemaining,
@@ -280,6 +297,74 @@ private fun GameAndPlayClockScreen(
         )
         Spacer(modifier = Modifier.height(10.dp))
         TimeoutButton(isFlagMode, state, callbacks, timeoutDurationMs)
+    }
+    // During the break the only extra control is skipping it.
+    if (!isAmbientMode && inHalftime) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Button(
+            onClick = onSkipHalftime,
+            modifier = Modifier.width(92.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.skip))
+        }
+    }
+}
+
+/**
+ * Shown between periods once the game clock has expired but the break has not started.
+ * A long press on the clock opens the break; the Skip button rolls into the next period.
+ */
+@Composable
+private fun HalftimePendingScreen(
+    isAmbientMode: Boolean,
+    onStartHalftime: () -> Unit,
+    onSkipHalftime: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = stringResource(R.string.halftime),
+            style = TextStyle(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isAmbientMode) Color.White else MaterialTheme.colors.secondary,
+                letterSpacing = 0.8.sp
+            )
+        )
+        Text(
+            text = TimerUtils.formatTime(0L),
+            style = TextStyle(
+                fontSize = if (isAmbientMode) 54.sp else 44.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isAmbientMode) Color.White else MaterialTheme.colors.onBackground,
+                letterSpacing = 0.6.sp
+            ),
+            // Long-press only, same rationale as the game clock: the break must never
+            // start by accident (rain, sleeve, phantom touch).
+            modifier = Modifier.pointerInput(isAmbientMode) {
+                if (!isAmbientMode) {
+                    detectTapGestures(onLongPress = { onStartHalftime() })
+                }
+            },
+        )
+        if (!isAmbientMode) {
+            Text(
+                text = stringResource(R.string.hold_to_start_break),
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colors.onSurface
+                )
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onSkipHalftime,
+                modifier = Modifier.width(92.dp),
+                colors = ButtonDefaults.secondaryButtonColors()
+            ) {
+                Text(text = stringResource(R.string.skip))
+            }
+        }
     }
 }
 
