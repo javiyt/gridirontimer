@@ -30,6 +30,9 @@
     <string name="save">Save</string>
     <string name="two_minute_warning">2 minute warning</string>
     <string name="halftime_clock">Halftime clock</string>
+    <string name="alert_volume">Alert volume</string>
+    <string name="test_sound">Test sound</string>
+    <string name="muted">Muted</string>
     <string name="black_and_white">Black &amp; white</string>
     <string name="first_half">1ST HALF</string>
     <string name="second_half">2ND HALF</string>

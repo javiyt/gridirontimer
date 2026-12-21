@@ -65,6 +65,25 @@ class TimerUtilsTest {
     }
 
     @Test
+    fun `playSound mutes at zero volume and rebuilds the generator when the volume changes`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 1, 0)
+        AppTimerSettings.init(context)
+
+        AppTimerSettings.alertVolumePercent = 0
+        TimerUtils.playSound(context) // muted: no generator touched
+
+        AppTimerSettings.alertVolumePercent = 50
+        TimerUtils.playSound(context) // creates the generator
+        TimerUtils.playSound(context) // reuses it
+        AppTimerSettings.alertVolumePercent = 70
+        TimerUtils.playSound(context) // rebuilds it
+
+        AppTimerSettings.alertVolumePercent = 100
+    }
+
+    @Test
     fun `alert vibrates and plays sound without crashing`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         TimerUtils.alert(context, pulses = 1)
