@@ -61,19 +61,28 @@ object TimerUtils {
     }
 
     private var toneGenerator: ToneGenerator? = null
+    private var toneGeneratorVolume = -1
 
     /**
      * Plays a short beep on the alarm stream so alerts stay audible while running even when the
      * notification stream is muted or the watch is in silent / DND mode (alarm usage bypasses it).
-     * A single [ToneGenerator] is reused for the lifetime of the process.
+     * The amplitude follows the user-configurable alert volume in Settings; 0 mutes the beep.
+     * The [ToneGenerator] is reused for the lifetime of the process and rebuilt when the volume
+     * changes, so adjustments take effect on the very next alert.
      */
     fun playSound(context: Context) {
+        val volume = AppTimerSettings.alertVolumePercent.coerceIn(0, 100)
+        if (volume == 0) return
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == 0) return
         runCatching {
             val generator = toneGenerator
-                ?: ToneGenerator(AudioManager.STREAM_ALARM, 100).also { toneGenerator = it }
-            generator.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
+            if (generator == null || toneGeneratorVolume != volume) {
+                generator?.release()
+                toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, volume)
+                toneGeneratorVolume = volume
+            }
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
         }
     }
 

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -34,6 +35,7 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
+import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
 
 @Composable
 fun CustomTimerScreen(
@@ -48,6 +50,8 @@ fun CustomTimerScreen(
     var twoMinuteWarningMinutes by remember { mutableIntStateOf((AppTimerSettings.twoMinuteWarningMs / 60_000L).toInt()) }
     var halftimeMinutes by remember { mutableIntStateOf((AppTimerSettings.halftimeDurationMs / 60_000L).toInt()) }
     var blackAndWhite by remember { mutableStateOf(AppTimerSettings.blackAndWhite) }
+    var alertVolume by remember { mutableIntStateOf(AppTimerSettings.alertVolumePercent) }
+    val context = LocalContext.current
 
     val bg = backgroundGradientBrush(Color(0xFF16243A))
 
@@ -111,6 +115,27 @@ fun CustomTimerScreen(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+            SettingStepper(
+                label = stringResource(R.string.alert_volume),
+                valueText = if (alertVolume == 0) stringResource(R.string.muted) else "$alertVolume%",
+                onDecrease = { alertVolume = (alertVolume - 10).coerceAtLeast(0) },
+                onIncrease = { alertVolume = (alertVolume + 10).coerceAtMost(100) }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    // Audition the beep with the pending volume before saving.
+                    AppTimerSettings.alertVolumePercent = alertVolume
+                    TimerUtils.playSound(context)
+                },
+                modifier = Modifier.width(132.dp).height(40.dp),
+                colors = ButtonDefaults.secondaryButtonColors()
+            ) {
+                Text(stringResource(R.string.test_sound), fontSize = 13.sp)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
             Button(
                 onClick = { alwaysOn = !alwaysOn },
                 modifier = Modifier.width(132.dp).height(40.dp),
@@ -141,6 +166,7 @@ fun CustomTimerScreen(
                     AppTimerSettings.twoMinuteWarningMs = twoMinuteWarningMinutes * 60L * 1_000L
                     AppTimerSettings.halftimeDurationMs = halftimeMinutes * 60L * 1_000L
                     AppTimerSettings.blackAndWhite = blackAndWhite
+                    AppTimerSettings.alertVolumePercent = alertVolume
                     AppTimerSettings.save()
                     onSaveDisplay(alwaysOn)
                     navController.popBackStack()
