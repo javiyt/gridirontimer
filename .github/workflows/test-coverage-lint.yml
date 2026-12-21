@@ -3,8 +3,8 @@ name: Quality (Unit, Coverage, Lint)
 on:
   push:
     branches: [ main, develop ]
+  # No base filter: stacked PRs target feature branches while the stack unwinds.
   pull_request:
-    branches: [ main, develop ]
 
 permissions:
   contents: read

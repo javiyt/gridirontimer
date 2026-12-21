@@ -111,19 +111,57 @@ class MatchSessionsTest {
         assertEquals(1, match.period.value)
         match.game.startTimer(match.duration)
         scheduler.latest().finish()
-        // 1st half over -> halftime opens automatically, the period is unchanged.
+        // 1st half over -> the break waits for the official: pending, period unchanged.
         assertEquals(1, match.period.value)
+        assertFalse(match.inHalftime)
+        assertTrue(match.halftimePending)
+        match.startHalftime()
         assertTrue(match.inHalftime)
         scheduler.latest().finish()
         // Halftime over -> the 2nd half is armed and waiting, not yet running.
         assertEquals(2, match.period.value)
         assertEquals(TimerState.Idle, match.game.state.value)
         assertFalse(match.inHalftime)
+        assertFalse(match.halftimePending)
         match.game.startTimer(match.duration)
         scheduler.latest().finish()
         // Final half over -> the match completes and is cleaned up.
         assertNull(store.current)
         assertNull(load().current)
+    }
+
+    @Test
+    fun breakIsNeverStartedAutomaticallyAndCanBeSkipped() {
+        val store = load()
+        store.begin(5_000, false) // Tackle: Q1..Q4, break after Q2.
+        val match = checkNotNull(store.current)
+        match.game.startTimer(match.duration)
+        scheduler.latest().finish()
+        // Q1 -> Q2 rolls over automatically, no break involved.
+        assertEquals(2, match.period.value)
+        match.game.startTimer(match.duration)
+        scheduler.latest().finish()
+        // Q2 over -> the break is pending, never started on its own.
+        assertTrue(match.halftimePending)
+        assertFalse(match.inHalftime)
+        // A process restart while pending restores the same pending break.
+        val restored = checkNotNull(load().current)
+        assertTrue(restored.halftimePending)
+        assertFalse(restored.inHalftime)
+        assertEquals(2, restored.period.value)
+        // The official starts the break, then skips it early.
+        restored.startHalftime()
+        assertTrue(restored.inHalftime)
+        restored.skipHalftime()
+        assertFalse(restored.inHalftime)
+        assertFalse(restored.halftimePending)
+        assertEquals(3, restored.period.value)
+        assertEquals(TimerState.Idle, restored.game.state.value)
+        assertEquals(5_000L, restored.game.time.value)
+        assertFalse(restored.running)
+        // Skipping outside of a break is a no-op.
+        restored.skipHalftime()
+        assertEquals(3, restored.period.value)
     }
 
     @Test
@@ -140,10 +178,11 @@ class MatchSessionsTest {
         assertEquals(40_000L, load(2).current?.game?.time?.value)
         scheduler.elapsed += 40_000
         val afterRebootExpiry = load(2)
-        // The 1st half expired after the reboot recovery; it rolls into halftime, so the
-        // match is still open. The wall-clock offset never extended or resurrected it.
+        // The 1st half expired after the reboot recovery; the break waits for the
+        // official, so the match is still open. The wall-clock offset never extended
+        // or resurrected it.
         assertEquals(1, afterRebootExpiry.current?.period?.value)
-        assertTrue(checkNotNull(afterRebootExpiry.current).inHalftime)
+        assertTrue(checkNotNull(afterRebootExpiry.current).halftimePending)
     }
 
     @Test

@@ -286,6 +286,8 @@ class MainActivity : ComponentActivity() {
                     timerConfig = active.config,
                     viewModels = active.models,
                     isAmbientMode = isAmbient,
+                    onStartHalftime = active::startHalftime,
+                    onSkipHalftime = active::skipHalftime,
                     stemHandlerCallbacks = StemHandlerCallbacks(
                         onPrimaryChange = { handler -> onStemPrimaryPressed = handler },
                         onPrimaryDoubleChange = { handler -> onStemPrimaryDoublePressed = handler },

@@ -3,8 +3,8 @@ name: SonarQube Analysis
 on:
   push:
     branches: [ main ]
+  # No base filter: stacked PRs target feature branches while the stack unwinds.
   pull_request:
-    branches: [ main ]
 
 permissions:
   contents: read

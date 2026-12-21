@@ -57,20 +57,41 @@ internal class Match(
     val models = TimerScreenViewModels(game, play, seven, timeout, halftime, period)
 
     val inHalftime get() = halftime.state.value == TimerState.Running || halftime.state.value == TimerState.Paused
+
+    /**
+     * The period before the break has ended but the break clock has not started yet.
+     * The break never starts on its own: the official starts it (long press) or skips it.
+     */
+    val halftimePending get() = game.state.value == TimerState.Finished &&
+        period.value == halftimeAfter && halftime.state.value == TimerState.Idle
+
     val running get() = clocks.values.any { it.state.value == TimerState.Running }
     val complete get() = game.state.value == TimerState.Finished && period.value >= periodCount &&
         !running && clocks.values.none { it.state.value == TimerState.Paused }
 
     init {
-        // A period ending either opens halftime or rolls straight into the next period.
+        // A period ending rolls straight into the next period, except before the break:
+        // the break waits for the official (startHalftime() or skipHalftime()).
         game.onFinish = {
             when {
                 period.value >= periodCount -> {} // final period: the match completes
-                period.value == halftimeAfter -> halftime.startTimer(config.halftimeDurationMs)
+                period.value == halftimeAfter -> {} // break pending: referee starts or skips it
                 else -> advancePeriod()
             }
         }
         halftime.onFinish = { advancePeriod() }
+    }
+
+    /** The official explicitly opens the break with a long press. */
+    fun startHalftime() {
+        if (halftimePending) halftime.startTimer(config.halftimeDurationMs)
+    }
+
+    /** Skip the break (or cut a running one short) and roll into the next period. */
+    fun skipHalftime() {
+        if (!halftimePending && !inHalftime) return
+        halftime.reset(0L)
+        advancePeriod()
     }
 
     private fun advancePeriod() {
@@ -88,8 +109,9 @@ internal class Match(
         val hs = halftime.state.value
         if (hs == TimerState.Running || hs == TimerState.Paused) return // halftime still live
         if (period.value == halftimeAfter) {
-            if (hs == TimerState.Idle) halftime.startTimer(config.halftimeDurationMs)
-            else advancePeriod()
+            // An Idle break stays pending: the official starts it or skips it. Only a
+            // break that already finished before process death rolls into the next period.
+            if (hs == TimerState.Finished) advancePeriod()
         } else {
             advancePeriod()
         }
