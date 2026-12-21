@@ -20,6 +20,8 @@ open class TimerViewModel(
 
     private var timer: CountdownHandle? = null
     private var deadline = 0L
+    // Snapshots of the time before each manual adjustment, most recent last, for undo.
+    private val undoStack = ArrayDeque<Long>()
     internal var onChange: () -> Unit = {}
     internal var onTick: (Long) -> Unit = {}
     internal var onFinish: () -> Unit = {}
@@ -72,7 +74,31 @@ open class TimerViewModel(
 
     internal fun reset(duration: Long) {
         _presetDuration.value = null
+        undoStack.clear()
         setStopped(TimerState.Idle, duration)
+        onChange()
+    }
+
+    /**
+     * Manual correction of a stopped clock: adds [deltaMs] to the remaining time, clamped at
+     * zero. Only allowed while paused or idle so a running or finished clock is never touched.
+     * Each accepted change is pushed onto the undo stack for [undoLastAdjustment].
+     */
+    fun adjustTime(deltaMs: Long) {
+        val state = state.value
+        if (state != TimerState.Paused && state != TimerState.Idle) return
+        val before = time.value
+        val after = (before + deltaMs).coerceAtLeast(0L)
+        if (after == before) return
+        undoStack.addLast(before)
+        setStopped(state, after)
+        onChange()
+    }
+
+    /** Reverts the most recent manual adjustment, if any. */
+    fun undoLastAdjustment() {
+        val before = undoStack.removeLastOrNull() ?: return
+        setStopped(state.value, before)
         onChange()
     }
 
@@ -83,6 +109,7 @@ open class TimerViewModel(
     )
 
     internal fun restore(clock: ClockSnapshot) {
+        undoStack.clear()
         _presetDuration.value = clock.presetMs
         if (clock.state == TimerState.Running) runUntil(clock.valueMs)
         else setStopped(clock.state, clock.valueMs)
