@@ -103,7 +103,7 @@ The app features an intuitive button layout optimized for on-wrist operation:
 
 #### **During Play** (Timer Screen)
 
-- **Start/Pause/Resume**: Long-press the game clock to start, pause, or resume it. A brief tap is deliberately ignored so rain, a sleeve, or a phantom touch cannot disturb the match. The crown/stem button also pauses and resumes immediately.
+- **Start/Pause/Resume**: Long-press the game clock to start, pause, or resume it. A brief tap is deliberately ignored so rain, a sleeve, or a phantom touch cannot disturb the match. The crown/stem button also starts, pauses, and resumes immediately.
 - **Period Indicator**: The game clock shows the period in progress — **1ST HALF** / **2ND HALF** in Flag mode, **Q1**–**Q4** in Tackle mode, and **HALFTIME** during the break.
 - **Play Clock Controls**: One-tap access to start the 25-second (flag) or 40-second (tackle) play clock
 - **Timeout Timer**: Launch the 60-second timeout clock with a single tap
@@ -121,10 +121,15 @@ Running clocks use elapsed time including sleep. Paused clocks keep their remain
 
 #### **Physical Watch Buttons**
 
-GridironTimer is fully compatible with your Wear OS smartwatch's physical buttons:
+GridironTimer is fully compatible with your Wear OS smartwatch's physical buttons. A **single press** of the crown/stem (upper) button toggles start, stop, and resume of whichever clock is currently acting as the primary one, so you can run the match with busy hands and without looking at the screen:
 
-- **Upper Button**: Start/stop the current timer or navigate
-- **Lower Button**: Reset or go back to previous screen
+- **Game clock**: starts it when ready, pauses it while running, resumes it while paused.
+- **Break clock**: starts the pending break between periods, or pauses/resumes a running break.
+- **Timeout clock**: pauses/resumes while the timeout screen is showing.
+- **Play clock** (Play Clock, Play Clock Only, or a Custom preset with a play-clock primary): pauses/resumes it, or starts it at its configured duration when idle.
+
+Double and triple presses keep the play-clock and timeout shortcuts (40 s / 25 s play clock, timeout), and a long press starts the timeout in tackle mode. The system **power/wake button is never intercepted**, so waking the watch works as usual.
+
 - **Swipe Gestures**: Swipe left/right to navigate between different screens
 
 ---

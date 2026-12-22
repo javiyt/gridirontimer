@@ -69,7 +69,15 @@ data class PresetLayout(
     val secondary: SecondaryClockKind,
     val primaryDurationMs: Long = 0L,
     val secondaryDurationMs: Long = 0L
-)
+) {
+    /**
+     * Idle duration of a play-clock primary display: an explicit configured length wins,
+     * otherwise the mode default (25 s in flag, 40 s in tackle).
+     */
+    fun playIdleDurationMs(isFlagMode: Boolean, config: TimerConfig): Long =
+        primaryDurationMs.takeIf { it > 0L }
+            ?: if (isFlagMode) config.flagPlayClockMs else config.tacklePlayClock40Ms
+}
 
 /** Pure config → layout resolution, unit-testable without Android dependencies. */
 object TimerPresets {
