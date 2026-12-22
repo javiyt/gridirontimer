@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import yt.javi.gridirontimer.presentation.sync.MatchHistoryPublisher
 import yt.javi.gridirontimer.presentation.sync.WearableMatchHistoryPublisher
+import yt.javi.gridirontimer.presentation.sync.WearableSyncAckReceiver
 import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.AndroidCountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
@@ -218,6 +219,8 @@ internal class MatchSessions(
             attach(match)
         }
         historyPublisher.start()
+        // Reset acknowledged matches once the phone merges them (#103). Fire-and-forget.
+        WearableSyncAckReceiver.start(app, history)
     }
 
     /**

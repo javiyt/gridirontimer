@@ -119,6 +119,37 @@ class MatchSessionsHistoryTest {
     }
 
     @Test
+    fun aFullJornadaOfTwelveGamesStaysReadableAndTheThirteenthEvictsTheOldest() {
+        val store = load()
+        val ids = mutableListOf<String>()
+        repeat(12) { game ->
+            store.begin(720_000, true)
+            val matchId = checkNotNull(store.currentMatchId)
+            ids += matchId
+            store.history.recordEvent(matchId, MatchEventKind.TOUCHDOWN, reading())
+            store.end()
+            // Starting the next game never erases the previous one.
+            assertTrue(store.history.match(matchId)?.completed == true)
+        }
+        assertEquals(12, store.history.matches().size)
+        ids.forEach { id -> assertEquals(1, store.history.eventsFor(id).size) }
+        assertNull(store.history.eviction)
+
+        // The thirteenth game completes the day beyond the cap: the oldest goes first.
+        store.begin(720_000, true)
+        val thirteenth = checkNotNull(store.currentMatchId)
+        store.history.recordEvent(thirteenth, MatchEventKind.TOUCHDOWN, reading())
+        store.end()
+
+        assertEquals(12, store.history.matches().size)
+        assertFalse(store.history.matches().any { it.id == ids.first() })
+        assertEquals(ids.drop(1) + thirteenth, store.history.matches().map { it.id })
+        assertEquals(listOf(ids.first()), store.history.eviction?.evictedMatchIds)
+        // Every archived game of the day is still readable with its totals basis.
+        assertEquals(1, store.history.eventsFor(thirteenth).size)
+    }
+
+    @Test
     fun thePerHalfAllowanceIsSnapshottedAtBeginAndIgnoresLaterSettingsChanges() {
         val previousFlag = AppTimerSettings.flagTimeoutsPerHalf
         val previousTackle = AppTimerSettings.tackleTimeoutsPerHalf

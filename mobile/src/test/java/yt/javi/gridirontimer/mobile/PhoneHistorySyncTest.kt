@@ -14,6 +14,7 @@ import yt.javi.gridirontimer.presentation.viewmodel.MatchHistoryJson
 import yt.javi.gridirontimer.presentation.viewmodel.MatchHistorySnapshot
 import yt.javi.gridirontimer.presentation.viewmodel.MatchMode
 import yt.javi.gridirontimer.presentation.viewmodel.MatchRecord
+import yt.javi.gridirontimer.presentation.viewmodel.MatchSyncAck
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutCounts
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutTeam
 import yt.javi.gridirontimer.presentation.viewmodel.TouchdownRules
@@ -43,6 +44,13 @@ class PhoneHistorySyncTest {
         }
     }
 
+    private class FakeAckBridge : SyncAckBridge {
+        val payloads = mutableListOf<String>()
+        override fun send(payload: String) {
+            payloads += payload
+        }
+    }
+
     private fun snapshot(
         matches: List<MatchRecord> = listOf(MatchRecord("m1", MatchMode.FLAG, 1_700_000_000_000L, 2, completed = true)),
         events: List<MatchEvent> = listOf(
@@ -62,12 +70,19 @@ class PhoneHistorySyncTest {
         ),
     ) = MatchHistorySnapshot(matches, events)
 
-    private fun fixture() = Triple(
-        InMemoryMatchHistoryStore(),
-        FakeBridge(),
-        FakeMeta(),
-    ).let { (store, bridge, meta) ->
-        PhoneHistorySync(store, meta, bridge, now = { 42_000L }) to Triple(store, bridge, meta)
+    private data class Parts(
+        val store: InMemoryMatchHistoryStore,
+        val bridge: FakeBridge,
+        val meta: FakeMeta,
+        val ack: FakeAckBridge,
+    )
+
+    private fun fixture(): Pair<PhoneHistorySync, Parts> {
+        val store = InMemoryMatchHistoryStore()
+        val bridge = FakeBridge()
+        val meta = FakeMeta()
+        val ack = FakeAckBridge()
+        return PhoneHistorySync(store, meta, bridge, ack, now = { 42_000L }) to Parts(store, bridge, meta, ack)
     }
 
     @Test
@@ -181,6 +196,30 @@ class PhoneHistorySyncTest {
         val stored = sync.state.value.snapshot
         assertEquals(TouchdownRules.TOUCHDOWN_POINTS, TouchdownRules.scoreFor(TimeoutTeam.HOME, stored.events))
         assertEquals(0, TimeoutCounts.totalUsed(TimeoutTeam.AWAY, stored.events))
+    }
+
+    @Test
+    fun `a merged payload acknowledges exactly the applied match ids to the watch`() {
+        val (sync, parts) = fixture()
+        val (_, bridge, _) = parts
+        val ack = parts.ack
+        sync.start()
+
+        bridge.onPayload?.invoke(MatchHistoryJson.serialize(snapshot()))
+
+        assertEquals(listOf(MatchSyncAck.encode(listOf("m1"))), ack.payloads)
+    }
+
+    @Test
+    fun `a corrupt payload acknowledges nothing so the watch keeps its copy`() {
+        val (sync, parts) = fixture()
+        val (_, bridge, _) = parts
+        val ack = parts.ack
+        sync.start()
+
+        bridge.onPayload?.invoke("{corrupt")
+
+        assertTrue(ack.payloads.isEmpty())
     }
 
     @Test

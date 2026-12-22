@@ -18,6 +18,9 @@ object MatchHistorySync {
     /** Path of the durable data item carrying the match history snapshot. */
     const val DATA_ITEM_PATH = "/gridiron_match_history"
 
+    /** Path of the retained data item carrying the phone's sync acknowledgement (#103). */
+    const val ACK_PATH = "/gridiron_sync_ack"
+
     /**
      * Platform limit headroom for one data item. The payload is trimmed oldest-match-first before
      * publishing so a long history still syncs instead of being rejected by the platform.

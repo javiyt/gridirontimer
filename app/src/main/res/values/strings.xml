@@ -118,4 +118,7 @@
     <string name="match_summary_void_keep">Keep</string>
     <string name="match_summary_void_touchdown">Void this touchdown and its linked try?</string>
     <string name="match_summary_void_event">Void this entry?</string>
+    <string name="reset_history">Reset match history</string>
+    <string name="reset_history_confirm">Tap again to reset</string>
+    <string name="history_eviction_notice">%1$d oldest completed games were removed to stay within the day of matches.</string>
 </resources>

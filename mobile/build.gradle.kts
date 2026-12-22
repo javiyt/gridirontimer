@@ -71,6 +71,7 @@ kover {
                     "yt.javi.gridirontimer.mobile.ui.*",
                     "yt.javi.gridirontimer.mobile.MainActivity",
                     "yt.javi.gridirontimer.mobile.WearableHistoryBridge",
+                    "yt.javi.gridirontimer.mobile.WearableSyncAckBridge",
                     "yt.javi.gridirontimer.mobile.*$*"
                 )
             }
