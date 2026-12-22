@@ -54,6 +54,7 @@ internal class SharedPrefsMatchHistoryStore(context: Context) : MatchHistoryStor
                     .put("startedAt", match.startedAtMs)
                     .put("periodCount", match.periodCount)
                     .put("completed", match.completed)
+                    .put("timeoutsPerHalf", match.timeoutsPerHalf)
             )
         }
         val events = JSONArray()
@@ -96,6 +97,8 @@ internal class SharedPrefsMatchHistoryStore(context: Context) : MatchHistoryStor
                     startedAtMs = obj.optLong("startedAt"),
                     periodCount = obj.optInt("periodCount"),
                     completed = obj.optBoolean("completed"),
+                    // Records saved before per-half allowances existed fall back to the default.
+                    timeoutsPerHalf = obj.optInt("timeoutsPerHalf", DEFAULT_TIMEOUTS_PER_HALF),
                 )
             )
         }

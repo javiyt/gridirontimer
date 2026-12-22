@@ -52,6 +52,9 @@ import yt.javi.gridirontimer.presentation.viewmodel.PresetLayout
 import yt.javi.gridirontimer.presentation.viewmodel.SecondaryClockKind
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfigs
+import yt.javi.gridirontimer.presentation.viewmodel.TimeoutController
+import yt.javi.gridirontimer.presentation.viewmodel.TimeoutTeam
+import yt.javi.gridirontimer.presentation.viewmodel.TimeoutUsage
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerState
 import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
@@ -98,12 +101,13 @@ private enum class FlagActiveButton {
 }
 
 @Composable
-fun TimerScreen(
+internal fun TimerScreen(
     duration: Long,
     isFlagMode: Boolean,
     timerConfig: TimerConfig = TimerConfigs.Default,
     viewModels: TimerScreenViewModels,
     isAmbientMode: Boolean = false,
+    timeoutController: TimeoutController? = null,
     stemHandlerCallbacks: StemHandlerCallbacks = StemHandlerCallbacks(),
     onStartHalftime: () -> Unit = {},
     onSkipHalftime: () -> Unit = {},
@@ -286,6 +290,7 @@ fun TimerScreen(
                             ),
                             playClockPresetDuration = playClockPresetDuration,
                             flagActiveButton = flagActiveButton,
+                            timeoutController = timeoutController,
                             gameClockDuration = displayDuration,
                             timeoutDurationMs = timerConfig.timeoutDurationMs,
                             periodLabel = periodLabel,
@@ -312,6 +317,7 @@ fun TimerScreen(
                             activePlayClockRemaining = activePlayClockRemaining,
                             playClockPresetDuration = playClockPresetDuration,
                             flagActiveButton = flagActiveButton,
+                            timeoutController = timeoutController,
                             gameClockRemaining = gameClockRemaining,
                             gameClockState = gameClockState,
                             gameClockDuration = duration,
@@ -331,6 +337,7 @@ fun TimerScreen(
                         timeoutState, 
                         viewModels.timeoutViewModel, 
                         if (gameClockState == TimerState.Idle) duration else gameClockRemaining,
+                        timeoutController = timeoutController,
                         isAmbientMode = isAmbientMode
                     )
                 }
@@ -354,6 +361,7 @@ private fun GameAndPlayClockScreen(
     timeoutDurationMs: Long,
     periodLabel: String,
     inHalftime: Boolean,
+    timeoutController: TimeoutController? = null,
     isAmbientMode: Boolean = false,
     onSkipHalftime: () -> Unit = {},
     onPausedClockLongPress: () -> Unit = {}
@@ -380,7 +388,7 @@ private fun GameAndPlayClockScreen(
             flagActiveButton = flagActiveButton
         )
         Spacer(modifier = Modifier.height(10.dp))
-        TimeoutButton(isFlagMode, state, callbacks, timeoutDurationMs)
+        TimeoutButton(isFlagMode, state, callbacks, timeoutDurationMs, timeoutController)
     }
     // During the break the only extra control is skipping it.
     if (!isAmbientMode && inHalftime) {
@@ -419,6 +427,7 @@ private fun PlayClockPrimaryScreen(
     timeoutDurationMs: Long,
     periodLabel: String,
     callbacks: GameAndPlayClockScreenCallbacks,
+    timeoutController: TimeoutController? = null,
     isAmbientMode: Boolean = false
 ) {
     // Idle duration of the primary play clock: an explicit custom length wins, otherwise
@@ -467,7 +476,8 @@ private fun PlayClockPrimaryScreen(
                 timeoutViewModel = viewModels.timeoutViewModel
             ),
             callbacks = callbacks,
-            timeoutDurationMs = timeoutDurationMs
+            timeoutDurationMs = timeoutDurationMs,
+            timeoutController = timeoutController
         )
     }
 }
@@ -835,17 +845,24 @@ private fun TimeoutButton(
     isFlagMode: Boolean,
     state: GameAndPlayClockScreenState,
     callbacks: GameAndPlayClockScreenCallbacks,
-    timeoutDurationMs: Long
+    timeoutDurationMs: Long,
+    timeoutController: TimeoutController? = null
 ) {
     Button(
         onClick = {
-            state.gameClockViewModel.pauseTimer()
             if (isFlagMode) {
                 callbacks.resetFlagTimers()
             } else {
                 state.playClockViewModel.cancelTimer()
             }
-            state.timeoutViewModel.startTimer(timeoutDurationMs)
+            if (timeoutController != null) {
+                // Capture the game clock and period first, then pause the game clock and open a
+                // pending timeout event for the official to charge to a team (#84).
+                timeoutController.startTimeout(timeoutDurationMs)
+            } else {
+                state.gameClockViewModel.pauseTimer()
+                state.timeoutViewModel.startTimer(timeoutDurationMs)
+            }
         },
         modifier = Modifier.width(92.dp),
         colors = ButtonDefaults.secondaryButtonColors()
@@ -945,6 +962,7 @@ private fun TimeOutScreen(
     timeoutState: TimerState,
     timeoutViewModel: TimeoutViewModel,
     gameClockRemaining: Long,
+    timeoutController: TimeoutController? = null,
     isAmbientMode: Boolean = false
 ) {
     val timeoutProgress = animatedValue(
@@ -985,7 +1003,9 @@ private fun TimeOutScreen(
             }
         },
     )
-    if (!isAmbientMode) {
+    if (!isAmbientMode && timeoutController != null) {
+        TimeoutChargeControls(timeoutController, timeoutViewModel)
+    } else if (!isAmbientMode) {
         Button(
             onClick = {
                 timeoutViewModel.stopTimer()
@@ -995,6 +1015,134 @@ private fun TimeOutScreen(
         ) {
             Text(text = stringResource(R.string.stop), style = TextStyle(fontWeight = FontWeight.Bold))
         }
+    }
+}
+
+/**
+ * Team-selection controls shown while a timeout is being charged (#84). While a timeout event is
+ * open the official taps Home or Away to charge it; a team with none left asks for explicit
+ * confirmation before an over-allowance charge. Cancelling discards the open event so the counts
+ * are unchanged. Once charged, the updated counts confirm the entry. The countdown and its
+ * long-press pause/resume stay available above these controls.
+ */
+@Composable
+private fun TimeoutChargeControls(
+    controller: TimeoutController,
+    timeoutViewModel: TimeoutViewModel,
+) {
+    // Reading the revision subscribes this screen to every charge, reassign or cancel, so the
+    // derived counts and the open event recompute.
+    controller.revision
+    val openEvent = controller.openTimeoutEvent()
+    var pendingTeam by remember { mutableStateOf<TimeoutTeam?>(null) }
+
+    if (openEvent != null) {
+        val home = controller.usageFor(TimeoutTeam.HOME)
+        val away = controller.usageFor(TimeoutTeam.AWAY)
+        val team = pendingTeam
+        if (team == null) {
+            Text(
+                text = teamUsageLine(home, away),
+                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colors.onSurface, textAlign = TextAlign.Center)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.Center) {
+                TeamChargeButton(
+                    label = stringResource(R.string.timeout_home),
+                    remainingText = stringResource(R.string.timeout_left, home.remaining),
+                    onClick = {
+                        if (home.remaining > 0) controller.assign(TimeoutTeam.HOME) else pendingTeam = TimeoutTeam.HOME
+                    }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                TeamChargeButton(
+                    label = stringResource(R.string.timeout_away),
+                    remainingText = stringResource(R.string.timeout_left, away.remaining),
+                    onClick = {
+                        if (away.remaining > 0) controller.assign(TimeoutTeam.AWAY) else pendingTeam = TimeoutTeam.AWAY
+                    }
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Button(
+                onClick = {
+                    controller.discardOpenTimeout()
+                    timeoutViewModel.stopTimer()
+                },
+                modifier = Modifier.width(100.dp),
+                colors = ButtonDefaults.secondaryButtonColors()
+            ) {
+                Text(text = stringResource(R.string.timeout_cancel), style = TextStyle(fontWeight = FontWeight.Bold))
+            }
+        } else {
+            // Over-allowance: warn and require an explicit confirmation before charging.
+            Text(
+                text = stringResource(
+                    R.string.timeout_over_allowance,
+                    stringResource(if (team == TimeoutTeam.HOME) R.string.timeout_home else R.string.timeout_away)
+                ),
+                style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colors.onSurface, textAlign = TextAlign.Center)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.Center) {
+                Button(
+                    onClick = {
+                        controller.assign(team)
+                        pendingTeam = null
+                    },
+                    colors = ButtonDefaults.primaryButtonColors()
+                ) {
+                    Text(text = stringResource(R.string.timeout_charge), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { pendingTeam = null },
+                    colors = ButtonDefaults.secondaryButtonColors()
+                ) {
+                    Text(text = stringResource(R.string.timeout_back), fontSize = 13.sp)
+                }
+            }
+        }
+    } else {
+        // Charged: the updated counts are the visible confirmation; Done ends the timeout.
+        val home = controller.usageFor(TimeoutTeam.HOME)
+        val away = controller.usageFor(TimeoutTeam.AWAY)
+        Text(
+            text = teamUsageLine(home, away),
+            style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colors.onSurface, textAlign = TextAlign.Center)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Button(
+            onClick = { timeoutViewModel.stopTimer() },
+            modifier = Modifier.width(100.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.timeout_done), style = TextStyle(fontWeight = FontWeight.Bold))
+        }
+    }
+}
+
+/** "Home 1/2 · Away 0/2" — used/allowance per team for the current half. */
+@Composable
+private fun teamUsageLine(home: TimeoutUsage, away: TimeoutUsage): String =
+    "${stringResource(R.string.timeout_home)} ${home.used}/${home.allowance}  ·  " +
+        "${stringResource(R.string.timeout_away)} ${away.used}/${away.allowance}"
+
+@Composable
+private fun TeamChargeButton(
+    label: String,
+    remainingText: String,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.width(88.dp),
+        colors = ButtonDefaults.primaryButtonColors()
+    ) {
+        Text(
+            text = "$label\n$remainingText",
+            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        )
     }
 }
 

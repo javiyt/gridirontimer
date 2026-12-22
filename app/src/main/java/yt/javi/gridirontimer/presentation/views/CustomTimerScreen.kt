@@ -52,6 +52,10 @@ fun CustomTimerScreen(
     var flagMinutes by remember { mutableIntStateOf((AppTimerSettings.flagGameDurationMs / 60_000L).toInt()) }
     var tackleMinutes by remember { mutableIntStateOf((AppTimerSettings.tackleGameDurationMs / 60_000L).toInt()) }
     var timeoutSeconds by remember { mutableIntStateOf((AppTimerSettings.timeoutDurationMs / 1_000L).toInt()) }
+    // Timeouts allowed per team per half, saved separately for Flag and Tackle (#84). Independent of
+    // the timeout clock duration; each half starts fresh with the full allowance.
+    var flagTimeouts by remember { mutableIntStateOf(AppTimerSettings.flagTimeoutsPerHalf) }
+    var tackleTimeouts by remember { mutableIntStateOf(AppTimerSettings.tackleTimeoutsPerHalf) }
     var twoMinuteWarningMinutes by remember { mutableIntStateOf((AppTimerSettings.twoMinuteWarningMs / 60_000L).toInt()) }
     var halftimeMinutes by remember { mutableIntStateOf((AppTimerSettings.halftimeDurationMs / 60_000L).toInt()) }
     var blackAndWhite by remember { mutableStateOf(AppTimerSettings.blackAndWhite) }
@@ -246,6 +250,22 @@ fun CustomTimerScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             SettingStepper(
+                label = stringResource(R.string.timeouts_per_half_flag),
+                valueText = "$flagTimeouts",
+                onDecrease = { flagTimeouts = (flagTimeouts - 1).coerceAtLeast(0) },
+                onIncrease = { flagTimeouts += 1 }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingStepper(
+                label = stringResource(R.string.timeouts_per_half_tackle),
+                valueText = "$tackleTimeouts",
+                onDecrease = { tackleTimeouts = (tackleTimeouts - 1).coerceAtLeast(0) },
+                onIncrease = { tackleTimeouts += 1 }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingStepper(
                 label = stringResource(R.string.halftime_clock),
                 valueText = "$halftimeMinutes min",
                 onDecrease = { halftimeMinutes = (halftimeMinutes - 1).coerceAtLeast(1) },
@@ -348,6 +368,8 @@ fun CustomTimerScreen(
                     AppTimerSettings.flagGameDurationMs = flagMinutes * 60L * 1_000L
                     AppTimerSettings.tackleGameDurationMs = tackleMinutes * 60L * 1_000L
                     AppTimerSettings.timeoutDurationMs = timeoutSeconds * 1_000L
+                    AppTimerSettings.flagTimeoutsPerHalf = flagTimeouts
+                    AppTimerSettings.tackleTimeoutsPerHalf = tackleTimeouts
                     AppTimerSettings.twoMinuteWarningMs = twoMinuteWarningMinutes * 60L * 1_000L
                     AppTimerSettings.halftimeDurationMs = halftimeMinutes * 60L * 1_000L
                     AppTimerSettings.blackAndWhite = blackAndWhite

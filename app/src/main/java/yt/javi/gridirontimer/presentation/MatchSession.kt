@@ -18,6 +18,7 @@ import yt.javi.gridirontimer.presentation.viewmodel.MatchHistoryRepository
 import yt.javi.gridirontimer.presentation.viewmodel.MatchMode
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.SharedPrefsMatchHistoryStore
+import yt.javi.gridirontimer.presentation.viewmodel.TimeoutController
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerRules
@@ -169,6 +170,10 @@ internal class MatchSessions(
     /** Durable id of the active match, reused on restore. Null when no match is active. */
     var currentMatchId: String? = null
         private set
+
+    /** Records and charges timeouts for the active match (#84). Null when no match is active. */
+    var timeoutController: TimeoutController? = null
+        private set
     var onServiceUpdate: (() -> Unit)? = null
     var editingSettings = false
         set(value) {
@@ -216,7 +221,8 @@ internal class MatchSessions(
         val record = history.createMatch(
             MatchMode.fromFlag(flag),
             if (flag) 2 else 4,
-            prefs.getLong("wall", wallTime())
+            prefs.getLong("wall", wallTime()),
+            AppTimerSettings.timeoutsPerHalfFor(flag)
         )
         prefs.edit { putString("matchId", record.id) }
         return record.id
@@ -224,13 +230,26 @@ internal class MatchSessions(
 
     fun begin(duration: Long, flag: Boolean) {
         if (current != null) return
-        val record = history.createMatch(MatchMode.fromFlag(flag), if (flag) 2 else 4, wallTime())
+        val record = history.createMatch(
+            MatchMode.fromFlag(flag),
+            if (flag) 2 else 4,
+            wallTime(),
+            AppTimerSettings.timeoutsPerHalfFor(flag)
+        )
         currentMatchId = record.id
         attach(Match(duration, flag, AppTimerSettings.asTimerConfig(), scheduler))
     }
 
     private fun attach(match: Match) {
         current = match
+        // The allowance is the one saved with the match, so later Settings changes only affect new
+        // games. Fall back to the current setting only if the record predates per-half allowances.
+        timeoutController = currentMatchId?.let { id ->
+            val mode = MatchMode.fromFlag(match.flag)
+            val allowance = history.match(id)?.timeoutsPerHalf
+                ?: AppTimerSettings.timeoutsPerHalfFor(match.flag)
+            TimeoutController(history, id, mode, allowance, match.game, match.period, scheduler, match.timeout)
+        }
         match.alerts { TimerUtils.alert(app, it) }
         match.clocks.values.forEach { clock ->
             clock.onChange = { if (current === match) save(match) }
@@ -244,6 +263,7 @@ internal class MatchSessions(
         current?.clocks?.values?.forEach { it.cancel() }
         current = null
         currentMatchId = null
+        timeoutController = null
         prefs.edit { clear() }
         onServiceUpdate?.invoke()
     }

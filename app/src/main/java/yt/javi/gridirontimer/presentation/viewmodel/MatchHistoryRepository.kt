@@ -32,12 +32,18 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
         matches.filter { it.completed }.sortedByDescending { it.startedAtMs }
 
     /** Creates a durable record for a new match. A new match starts with empty totals. */
-    fun createMatch(mode: MatchMode, periodCount: Int, startedAtMs: Long): MatchRecord {
+    fun createMatch(
+        mode: MatchMode,
+        periodCount: Int,
+        startedAtMs: Long,
+        timeoutsPerHalf: Int = DEFAULT_TIMEOUTS_PER_HALF,
+    ): MatchRecord {
         val record = MatchRecord(
             id = newMatchRecordId(),
             mode = mode,
             startedAtMs = startedAtMs,
             periodCount = periodCount,
+            timeoutsPerHalf = timeoutsPerHalf.coerceAtLeast(0),
         )
         matches.add(record)
         sequenceCounters[record.id] = 0
@@ -109,6 +115,20 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
     fun voidEvent(matchId: String, eventId: String): Boolean =
         mutate(matchId, eventId) {
             it.copy(status = MatchEventStatus.VOIDED, revision = it.revision + 1)
+        }
+
+    /**
+     * Charges a timeout to [team] and confirms it, keeping the original captured instant, period and
+     * sequence. Reassigning simply replaces the stored team, so used/remaining counts move once for
+     * the original half even when the change happens after halftime (see #84).
+     */
+    fun assignTimeout(matchId: String, eventId: String, team: TimeoutTeam): Boolean =
+        mutate(matchId, eventId) {
+            it.copy(
+                status = MatchEventStatus.CONFIRMED,
+                revision = it.revision + 1,
+                values = it.values + (EVENT_VALUE_TEAM to team.settingValue),
+            )
         }
 
     /** Marks a match complete. Its history is retained; only active clock settings are cleared elsewhere. */
