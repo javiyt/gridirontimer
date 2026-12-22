@@ -64,6 +64,11 @@ fun CustomTimerScreen(
     var secondaryKind by remember { mutableStateOf(SecondaryClockKind.fromId(AppTimerSettings.customSecondaryKind)) }
     var customSecondaryMs by remember { mutableLongStateOf(AppTimerSettings.customSecondaryDurationMs) }
     var customIsFlagGame by remember { mutableStateOf(AppTimerSettings.customIsFlagGame) }
+    // Smart battery management toggles (see BatteryState / BatteryRules).
+    var batteryAlerts by remember { mutableStateOf(AppTimerSettings.batteryAlertsEnabled) }
+    var autoPowerSave by remember { mutableStateOf(AppTimerSettings.autoPowerSaveEnabled) }
+    var animations by remember { mutableStateOf(AppTimerSettings.animationsEnabled) }
+    var pureBlack by remember { mutableStateOf(AppTimerSettings.pureBlackAmoled) }
     val context = LocalContext.current
 
     val bg = backgroundGradientBrush(Color(0xFF16243A))
@@ -293,6 +298,20 @@ fun CustomTimerScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
+                text = stringResource(R.string.battery),
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingToggle(stringResource(R.string.battery_alerts), batteryAlerts) { batteryAlerts = !batteryAlerts }
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingToggle(stringResource(R.string.auto_power_save), autoPowerSave) { autoPowerSave = !autoPowerSave }
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingToggle(stringResource(R.string.animations), animations) { animations = !animations }
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingToggle(stringResource(R.string.pure_black), pureBlack) { pureBlack = !pureBlack }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
                 text = stringResource(R.string.vibrations),
                 style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
             )
@@ -340,6 +359,10 @@ fun CustomTimerScreen(
                     AppTimerSettings.customSecondaryKind = secondaryKind.id
                     AppTimerSettings.customSecondaryDurationMs = customSecondaryMs
                     AppTimerSettings.customIsFlagGame = customIsFlagGame
+                    AppTimerSettings.batteryAlertsEnabled = batteryAlerts
+                    AppTimerSettings.autoPowerSaveEnabled = autoPowerSave
+                    AppTimerSettings.animationsEnabled = animations
+                    AppTimerSettings.pureBlackAmoled = pureBlack
                     AppTimerSettings.save()
                     onSaveDisplay(alwaysOn)
                     navController.popBackStack()
@@ -349,6 +372,34 @@ fun CustomTimerScreen(
             ) {
                 Text(stringResource(R.string.save))
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingToggle(
+    label: String,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colors.onSurface)
+        )
+        Button(
+            onClick = onToggle,
+            colors = if (enabled) ButtonDefaults.primaryButtonColors() else ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(
+                stringResource(if (enabled) R.string.option_on else R.string.option_off),
+                fontSize = 13.sp
+            )
         }
     }
 }

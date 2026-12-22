@@ -34,6 +34,7 @@
     <string name="vib_period_end">Period end</string>
     <string name="vib_play_tick">Play clock 10s tick</string>
     <string name="vib_timeout_tick">Timeout warning tick</string>
+    <string name="vib_battery_low">Low battery</string>
     <string name="start">Start</string>
     <string name="game_time">Game time: %1$s</string>
     <string name="status_running">RUNNING</string>
@@ -77,4 +78,11 @@
     <string name="game_type_tackle">Tackle</string>
     <string name="selected">Selected</string>
     <string name="select">Select</string>
+    <string name="battery">Battery</string>
+    <string name="battery_alerts">Low battery alerts</string>
+    <string name="auto_power_save">Auto power-saving</string>
+    <string name="animations">Animations</string>
+    <string name="pure_black">Pure black (AMOLED)</string>
+    <string name="option_on">On</string>
+    <string name="option_off">Off</string>
 </resources>

@@ -11,6 +11,7 @@ import androidx.core.content.edit
 import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.AndroidCountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
+import yt.javi.gridirontimer.presentation.viewmodel.BatteryState
 import yt.javi.gridirontimer.presentation.viewmodel.ClockSnapshot
 import yt.javi.gridirontimer.presentation.viewmodel.CountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
@@ -28,6 +29,8 @@ class TimerApplication : Application() {
         super.onCreate()
         // Load persisted timer settings before any session or screen reads them.
         AppTimerSettings.init(this)
+        // Track the battery for long games: indicator, low-battery alerts, power-saving.
+        BatteryState.start(this)
     }
 
     internal val sessions by lazy { MatchSessions(this) }

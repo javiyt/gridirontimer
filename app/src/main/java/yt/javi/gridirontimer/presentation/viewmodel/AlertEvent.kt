@@ -31,5 +31,7 @@ enum class AlertEvent(val pulses: Int, val pulseMs: Long, @StringRes val labelRe
     /** Play clock warning tick at its 10 s mark: one short. */
     PLAY_TICK(1, 220L, R.string.vib_play_tick),
     /** Timeout warning ticks at its 10 s / 5 s marks: two shorts. */
-    TIMEOUT_TICK(2, 220L, R.string.vib_timeout_tick)
+    TIMEOUT_TICK(2, 220L, R.string.vib_timeout_tick),
+    /** Battery dropped below a 30 / 20 / 10 % threshold: three mediums. */
+    BATTERY_LOW(3, 250L, R.string.vib_battery_low)
 }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
+import yt.javi.gridirontimer.presentation.theme.animatedValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
@@ -58,20 +58,20 @@ internal fun MainScreen(
     val flagDurationMs = AppTimerSettings.flagGameDurationMs
     val tackleDurationMs = AppTimerSettings.tackleGameDurationMs
     LaunchedEffect(Unit) { reveal = true }
-    val titleAlpha by animateFloatAsState(
-        targetValue = if (reveal) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 220f),
-        label = "title_alpha"
+    val titleAlpha = animatedValue(
+        if (reveal) 1f else 0f,
+        spring(dampingRatio = 0.85f, stiffness = 220f),
+        "title_alpha"
     )
-    val topButtonScale by animateFloatAsState(
-        targetValue = if (reveal) 1f else 0.9f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
-        label = "flag_scale"
+    val topButtonScale = animatedValue(
+        if (reveal) 1f else 0.9f,
+        spring(dampingRatio = 0.72f, stiffness = 280f),
+        "flag_scale"
     )
-    val bottomButtonScale by animateFloatAsState(
-        targetValue = if (reveal) 1f else 0.88f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 250f),
-        label = "tackle_scale"
+    val bottomButtonScale = animatedValue(
+        if (reveal) 1f else 0.88f,
+        spring(dampingRatio = 0.7f, stiffness = 250f),
+        "tackle_scale"
     )
     val bg = backgroundGradientBrush(Color(0xFF16243A))
     Box(
@@ -183,6 +183,8 @@ internal fun MainScreen(
                 }
             }
         }
+        // Discreet battery readout, shared with the timer screen.
+        BatteryIndicator(modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
