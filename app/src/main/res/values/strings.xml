@@ -95,5 +95,8 @@
     <string name="timeout_done">Done</string>
     <string name="timeout_over_allowance">No timeouts left for %1$s. Charge anyway?</string>
     <string name="timeout_charge">Charge</string>
+    <string name="touchdown">TD</string>
+    <string name="touchdown_jersey">Jersey %1$d</string>
+    <string name="touchdown_confirm">Confirm</string>
     <string name="timeout_back">Back</string>
 </resources>

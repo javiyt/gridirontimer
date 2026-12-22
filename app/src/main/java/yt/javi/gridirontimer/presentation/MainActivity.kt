@@ -306,6 +306,7 @@ class MainActivity : ComponentActivity() {
                     viewModels = active.models,
                     isAmbientMode = isAmbient,
                     timeoutController = sessions.timeoutController,
+                    touchdownController = sessions.touchdownController,
                     onStartHalftime = active::startHalftime,
                     onSkipHalftime = active::skipHalftime,
                     stemHandlerCallbacks = StemHandlerCallbacks(

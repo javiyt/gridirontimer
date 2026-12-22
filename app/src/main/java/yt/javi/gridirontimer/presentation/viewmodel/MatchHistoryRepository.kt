@@ -131,6 +131,22 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
             )
         }
 
+    /**
+     * Confirms a touchdown draft for [team] wearing [jersey], keeping the original captured instant,
+     * period and sequence. The jersey is stored as a string and 0 is a valid value (#85). Scoring is
+     * derived from the confirmed event, so the six points are added exactly once.
+     */
+    fun assignTouchdown(matchId: String, eventId: String, team: TimeoutTeam, jersey: Int): Boolean =
+        mutate(matchId, eventId) {
+            it.copy(
+                status = MatchEventStatus.CONFIRMED,
+                revision = it.revision + 1,
+                values = it.values +
+                    (EVENT_VALUE_TEAM to team.settingValue) +
+                    (TouchdownRules.EVENT_VALUE_JERSEY to jersey.toString()),
+            )
+        }
+
     /** Marks a match complete. Its history is retained; only active clock settings are cleared elsewhere. */
     fun completeMatch(matchId: String) {
         val index = matches.indexOfFirst { it.id == matchId }

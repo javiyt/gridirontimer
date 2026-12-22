@@ -292,4 +292,75 @@ class MatchHistoryRepositoryTest {
         assertFalse(repository.assignTimeout("missing", "missing", TimeoutTeam.HOME))
         assertEquals(0, repository.eventsFor(match.id).size)
     }
+
+    @Test
+    fun `assignTouchdown confirms the event, stores the team and jersey and keeps the captured instant`() {
+        val repository = newRepository()
+        val match = repository.createMatch(MatchMode.TACKLE, 4, startedAtMs = 1L)
+        val event = repository.recordEvent(
+            match.id, MatchEventKind.TOUCHDOWN, reading(period = 2, clockMs = 90_000L, at = 77L)
+        )
+
+        assertTrue(repository.assignTouchdown(match.id, event.id, TimeoutTeam.HOME, 0))
+
+        val stored = repository.eventsFor(match.id).single()
+        assertEquals(MatchEventStatus.CONFIRMED, stored.status)
+        assertEquals("home", stored.values[EVENT_VALUE_TEAM])
+        assertEquals("0", stored.values[TouchdownRules.EVENT_VALUE_JERSEY]) // zero is preserved
+        // The original captured instant and period are preserved by the assignment.
+        assertEquals(2, stored.period)
+        assertEquals(90_000L, stored.gameClockMs)
+        assertEquals(77L, stored.capturedAtMs)
+        assertEquals(1, stored.revision)
+    }
+
+    @Test
+    fun `assignTouchdown stores a non-zero jersey`() {
+        val repository = newRepository()
+        val match = repository.match()
+        val event = repository.recordEvent(match.id, MatchEventKind.TOUCHDOWN, reading())
+
+        repository.assignTouchdown(match.id, event.id, TimeoutTeam.AWAY, 84)
+
+        val stored = repository.eventsFor(match.id).single()
+        assertEquals("away", stored.values[EVENT_VALUE_TEAM])
+        assertEquals("84", stored.values[TouchdownRules.EVENT_VALUE_JERSEY])
+    }
+
+    @Test
+    fun `reassigning a touchdown replaces the team so the derived score moves once`() {
+        val repository = newRepository()
+        val match = repository.match()
+        val event = repository.recordEvent(match.id, MatchEventKind.TOUCHDOWN, reading())
+
+        repository.assignTouchdown(match.id, event.id, TimeoutTeam.HOME, 8)
+        assertEquals(6, TouchdownRules.scoreFor(TimeoutTeam.HOME, repository.eventsFor(match.id)))
+        assertEquals(0, TouchdownRules.scoreFor(TimeoutTeam.AWAY, repository.eventsFor(match.id)))
+
+        repository.assignTouchdown(match.id, event.id, TimeoutTeam.AWAY, 8)
+        assertEquals(0, TouchdownRules.scoreFor(TimeoutTeam.HOME, repository.eventsFor(match.id)))
+        assertEquals(6, TouchdownRules.scoreFor(TimeoutTeam.AWAY, repository.eventsFor(match.id)))
+    }
+
+    @Test
+    fun `voiding a confirmed touchdown removes its points from the derived score`() {
+        val repository = newRepository()
+        val match = repository.match()
+        val event = repository.recordEvent(match.id, MatchEventKind.TOUCHDOWN, reading())
+
+        repository.assignTouchdown(match.id, event.id, TimeoutTeam.HOME, 8)
+        assertEquals(6, TouchdownRules.scoreFor(TimeoutTeam.HOME, repository.countedEvents(match.id)))
+
+        repository.voidEvent(match.id, event.id)
+        assertEquals(0, TouchdownRules.scoreFor(TimeoutTeam.HOME, repository.countedEvents(match.id)))
+    }
+
+    @Test
+    fun `assignTouchdown reports failure for an unknown event or match`() {
+        val repository = newRepository()
+        val match = repository.match()
+        assertFalse(repository.assignTouchdown(match.id, "missing", TimeoutTeam.HOME, 1))
+        assertFalse(repository.assignTouchdown("missing", "missing", TimeoutTeam.HOME, 1))
+        assertEquals(0, repository.eventsFor(match.id).size)
+    }
 }
