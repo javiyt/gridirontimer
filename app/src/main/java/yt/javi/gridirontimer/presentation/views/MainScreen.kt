@@ -43,6 +43,8 @@ import yt.javi.gridirontimer.presentation.MainActivity.Screen
 import yt.javi.gridirontimer.presentation.Match
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
+import yt.javi.gridirontimer.presentation.viewmodel.TimerPreset
+import yt.javi.gridirontimer.presentation.viewmodel.TimerPresets
 
 @Composable
 internal fun MainScreen(
@@ -145,6 +147,27 @@ internal fun MainScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
+                    if (AppTimerSettings.activePreset == TimerPreset.CUSTOM) {
+                        // The CUSTOM preset adds its own start button: the match begins with
+                        // the user-configured clocks and period structure.
+                        val (customDuration, customFlag) = TimerPresets.customMatchStart(
+                            AppTimerSettings.customPresetConfig,
+                            tackleDurationMs
+                        )
+                        Button(
+                            onClick = { onBegin(customDuration, customFlag) },
+                            modifier = Modifier
+                                .width(124.dp)
+                                .height(40.dp),
+                            colors = ButtonDefaults.secondaryButtonColors()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.preset_custom),
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     Button(
                         onClick = { navController.navigate(Screen.CustomTimer.route) },
                         modifier = Modifier

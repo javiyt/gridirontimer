@@ -46,7 +46,10 @@ import kotlinx.coroutines.flow.StateFlow
 import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
+import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
+import yt.javi.gridirontimer.presentation.viewmodel.PresetLayout
+import yt.javi.gridirontimer.presentation.viewmodel.SecondaryClockKind
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfigs
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
@@ -104,6 +107,7 @@ fun TimerScreen(
     stemHandlerCallbacks: StemHandlerCallbacks = StemHandlerCallbacks(),
     onStartHalftime: () -> Unit = {},
     onSkipHalftime: () -> Unit = {},
+    layout: PresetLayout = AppTimerSettings.currentLayout(),
 ) {
     val gameClockState by viewModels.gameClockViewModel.state.collectAsState()
     val gameClockRemaining by viewModels.gameClockViewModel.time.collectAsState()
@@ -248,7 +252,9 @@ fun TimerScreen(
                             onStartHalftime = onStartHalftime,
                             onSkipHalftime = onSkipHalftime
                         )
-                    } else {
+                    } else if (layout.primaryIsGameClock || inHalftime) {
+                        // Game-time primary layouts (and breaks, which always show the
+                        // break clock big) keep the classic game clock screen.
                         GameAndPlayClockScreen(
                             isFlagMode,
                             GameAndPlayClockScreenState(
@@ -280,6 +286,30 @@ fun TimerScreen(
                                 if (inHalftime) viewModels.halftimeViewModel.resumeTimer()
                                 else showCorrection = true
                             }
+                        )
+                    } else {
+                        // Play-clock primary layouts: the play clock takes the big display
+                        // and the game clock moves to a secondary control (if any).
+                        PlayClockPrimaryScreen(
+                            isFlagMode = isFlagMode,
+                            timerConfig = timerConfig,
+                            layout = layout,
+                            viewModels = viewModels,
+                            activePlayClockState = activePlayClockState,
+                            activePlayClockRemaining = activePlayClockRemaining,
+                            playClockPresetDuration = playClockPresetDuration,
+                            flagActiveButton = flagActiveButton,
+                            gameClockRemaining = gameClockRemaining,
+                            gameClockState = gameClockState,
+                            gameClockDuration = duration,
+                            timeoutDurationMs = timerConfig.timeoutDurationMs,
+                            periodLabel = periodLabel,
+                            callbacks = GameAndPlayClockScreenCallbacks(
+                                startFlagPlayClock25,
+                                startSevenSecondClock,
+                                resetFlagTimers
+                            ),
+                            isAmbientMode = isAmbientMode
                         )
                     }
                 } else {
@@ -345,6 +375,209 @@ private fun GameAndPlayClockScreen(
         ) {
             Text(text = stringResource(R.string.skip))
         }
+    }
+}
+
+/**
+ * Play-clock primary layouts (Play Clock, Play Clock Only and the CUSTOM preset when
+ * its primary clock is a play clock). The play clock takes the big display and is
+ * controlled with the same long-press pattern as the game clock; the play clock
+ * duration buttons below it and the timeout button stay available. When the preset
+ * also configures a game-time secondary, the game clock moves here as a hold-to-toggle
+ * control.
+ */
+@Composable
+private fun PlayClockPrimaryScreen(
+    isFlagMode: Boolean,
+    timerConfig: TimerConfig,
+    layout: PresetLayout,
+    viewModels: TimerScreenViewModels,
+    activePlayClockState: TimerState,
+    activePlayClockRemaining: Long,
+    playClockPresetDuration: Long?,
+    flagActiveButton: FlagActiveButton,
+    gameClockRemaining: Long,
+    gameClockState: TimerState,
+    gameClockDuration: Long,
+    timeoutDurationMs: Long,
+    periodLabel: String,
+    callbacks: GameAndPlayClockScreenCallbacks,
+    isAmbientMode: Boolean = false
+) {
+    // Idle duration of the primary play clock: an explicit custom length wins, otherwise
+    // the mode default (25 s in flag, 40 s in tackle).
+    val idleDurationMs = layout.primaryDurationMs.takeIf { it > 0L }
+        ?: if (isFlagMode) timerConfig.flagPlayClockMs else timerConfig.tacklePlayClock40Ms
+
+    PrimaryPlayClockDisplay(
+        idleDurationMs = idleDurationMs,
+        activePlayClockState = activePlayClockState,
+        activePlayClockRemaining = activePlayClockRemaining,
+        playClockViewModel = viewModels.playClockViewModel,
+        periodLabel = periodLabel,
+        isAmbientMode = isAmbientMode
+    )
+    if (!isAmbientMode) {
+        Spacer(modifier = Modifier.height(10.dp))
+        PlayClockSelector(
+            isFlagMode = isFlagMode,
+            playClockViewModel = viewModels.playClockViewModel,
+            callbacks = callbacks,
+            playClockState = activePlayClockState,
+            playClockRemaining = activePlayClockRemaining,
+            playClockPresetDuration = playClockPresetDuration,
+            flagActiveButton = flagActiveButton
+        )
+        if (layout.secondary == SecondaryClockKind.GAME) {
+            Spacer(modifier = Modifier.height(10.dp))
+            GameClockSecondaryControl(
+                gameClockState = gameClockState,
+                gameClockRemaining = gameClockRemaining,
+                gameClockViewModel = viewModels.gameClockViewModel,
+                gameClockDuration = gameClockDuration,
+                isAmbientMode = isAmbientMode
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        TimeoutButton(
+            isFlagMode = isFlagMode,
+            state = GameAndPlayClockScreenState(
+                gameClockRemaining = gameClockRemaining,
+                gameClockState = gameClockState,
+                gameClockViewModel = viewModels.gameClockViewModel,
+                playClockViewModel = viewModels.playClockViewModel,
+                playClockState = activePlayClockState,
+                playClockRemaining = activePlayClockRemaining,
+                timeoutViewModel = viewModels.timeoutViewModel
+            ),
+            callbacks = callbacks,
+            timeoutDurationMs = timeoutDurationMs
+        )
+    }
+}
+
+/**
+ * The big play clock of a play-clock primary layout. Long press: start when idle,
+ * pause while running, resume while paused — the same safety pattern as the game
+ * clock so a stray touch never moves the clock.
+ */
+@Composable
+private fun PrimaryPlayClockDisplay(
+    idleDurationMs: Long,
+    activePlayClockState: TimerState,
+    activePlayClockRemaining: Long,
+    playClockViewModel: PlayClockViewModel,
+    periodLabel: String,
+    isAmbientMode: Boolean = false
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (activePlayClockState is TimerState.Running) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 300f),
+        label = "play_clock_primary_progress"
+    )
+    val clockColor = if (isAmbientMode) Color.White else lerp(
+        MaterialTheme.colors.onSurface, MaterialTheme.colors.onBackground, progress
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = periodLabel,
+            style = TextStyle(
+                fontSize = if (isAmbientMode) 13.sp else 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isAmbientMode) Color.White else MaterialTheme.colors.secondary,
+                letterSpacing = 0.8.sp
+            )
+        )
+        Text(
+            text = TimerUtils.formatTime(
+                if (activePlayClockState is TimerState.Idle) idleDurationMs else activePlayClockRemaining
+            ),
+            style = TextStyle(
+                fontSize = if (isAmbientMode) 54.sp else 44.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = clockColor,
+                letterSpacing = 0.6.sp
+            ),
+            modifier = Modifier.pointerInput(isAmbientMode, activePlayClockState, idleDurationMs) {
+                if (!isAmbientMode) {
+                    detectTapGestures(
+                        onLongPress = {
+                            when (activePlayClockState) {
+                                is TimerState.Running -> playClockViewModel.pauseTimer()
+                                is TimerState.Paused -> playClockViewModel.resumeTimer()
+                                is TimerState.Idle -> playClockViewModel.startTimer(idleDurationMs)
+                                else -> {}
+                            }
+                        }
+                    )
+                }
+            },
+        )
+        if (!isAmbientMode) {
+            Text(
+                text = when (activePlayClockState) {
+                    is TimerState.Running -> stringResource(R.string.status_running)
+                    is TimerState.Paused -> stringResource(R.string.status_paused)
+                    else -> stringResource(R.string.status_ready)
+                },
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colors.onSurface
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Secondary game-time control of a play-clock primary layout. Hold to start, pause
+ * or resume, mirroring the long-press safety pattern of the primary game clock.
+ */
+@Composable
+private fun GameClockSecondaryControl(
+    gameClockState: TimerState,
+    gameClockRemaining: Long,
+    gameClockViewModel: TimerViewModel,
+    gameClockDuration: Long,
+    isAmbientMode: Boolean = false
+) {
+    val label = TimerUtils.formatTime(
+        if (gameClockState is TimerState.Idle) gameClockDuration else gameClockRemaining
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = stringResource(R.string.clock_game),
+            style = TextStyle(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isAmbientMode) Color.White else MaterialTheme.colors.secondary,
+                letterSpacing = 0.8.sp
+            )
+        )
+        Text(
+            text = label,
+            style = TextStyle(
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isAmbientMode) Color.White else MaterialTheme.colors.onBackground,
+                letterSpacing = 0.4.sp
+            ),
+            modifier = Modifier.pointerInput(isAmbientMode, gameClockState) {
+                if (!isAmbientMode) {
+                    detectTapGestures(
+                        onLongPress = {
+                            when (gameClockState) {
+                                is TimerState.Running -> gameClockViewModel.pauseTimer()
+                                is TimerState.Paused -> gameClockViewModel.resumeTimer()
+                                is TimerState.Idle -> gameClockViewModel.startTimer(gameClockDuration)
+                                else -> {}
+                            }
+                        }
+                    )
+                }
+            }
+        )
     }
 }
 

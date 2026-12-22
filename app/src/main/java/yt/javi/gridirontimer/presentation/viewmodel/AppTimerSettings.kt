@@ -19,6 +19,28 @@ object AppTimerSettings {
     var alertVolumePercent by mutableStateOf(DEFAULT_ALERT_VOLUME)
     // Alert events muted by the referee; everything else vibrates with its default pattern.
     var mutedAlertEvents by mutableStateOf(setOf<String>())
+    // Active clock layout by officiating position (see TimerPreset).
+    var presetId by mutableStateOf(TimerPreset.GAME_CLOCK.id)
+    // CUSTOM preset configuration; only meaningful while presetId == CUSTOM.
+    var customPrimaryIsGameClock by mutableStateOf(true)
+    var customPrimaryDurationMs by mutableStateOf(DEFAULT_CUSTOM_CLOCK_MS)
+    var customSecondaryKind by mutableStateOf(SecondaryClockKind.PLAY_25_40.id)
+    var customSecondaryDurationMs by mutableStateOf(DEFAULT_CUSTOM_CLOCK_MS)
+    var customIsFlagGame by mutableStateOf(false)
+
+    val activePreset: TimerPreset get() = TimerPreset.fromId(presetId)
+
+    val customPresetConfig: CustomPresetConfig
+        get() = CustomPresetConfig(
+            primaryIsGameClock = customPrimaryIsGameClock,
+            primaryDurationMs = customPrimaryDurationMs,
+            secondary = SecondaryClockKind.fromId(customSecondaryKind),
+            secondaryDurationMs = customSecondaryDurationMs,
+            isFlagGame = customIsFlagGame
+        )
+
+    /** Layout of the active preset, resolved from the current settings. */
+    fun currentLayout(): PresetLayout = TimerPresets.layoutFor(activePreset, customPresetConfig)
 
     fun isVibrationEnabled(event: AlertEvent) = event.name !in mutedAlertEvents
 
@@ -40,6 +62,13 @@ object AppTimerSettings {
         blackAndWhite = store.getBoolean(KEY_BW, false)
         alertVolumePercent = store.getInt(KEY_ALERT_VOLUME, DEFAULT_ALERT_VOLUME).coerceIn(0, 100)
         mutedAlertEvents = store.getStringSet(KEY_MUTED_VIBRATIONS, emptySet())?.toSet() ?: emptySet()
+        presetId = store.getString(KEY_PRESET, TimerPreset.GAME_CLOCK.id) ?: TimerPreset.GAME_CLOCK.id
+        customPrimaryIsGameClock = store.getBoolean(KEY_CUSTOM_PRIMARY_IS_GAME, true)
+        customPrimaryDurationMs = store.getLong(KEY_CUSTOM_PRIMARY_MS, DEFAULT_CUSTOM_CLOCK_MS)
+        customSecondaryKind = store.getString(KEY_CUSTOM_SECONDARY_KIND, SecondaryClockKind.PLAY_25_40.id)
+            ?: SecondaryClockKind.PLAY_25_40.id
+        customSecondaryDurationMs = store.getLong(KEY_CUSTOM_SECONDARY_MS, DEFAULT_CUSTOM_CLOCK_MS)
+        customIsFlagGame = store.getBoolean(KEY_CUSTOM_IS_FLAG_GAME, false)
     }
 
     /** Persists the current settings; called when the user saves them in Settings. */
@@ -53,6 +82,12 @@ object AppTimerSettings {
             putBoolean(KEY_BW, blackAndWhite)
             putInt(KEY_ALERT_VOLUME, alertVolumePercent)
             putStringSet(KEY_MUTED_VIBRATIONS, mutedAlertEvents)
+            putString(KEY_PRESET, presetId)
+            putBoolean(KEY_CUSTOM_PRIMARY_IS_GAME, customPrimaryIsGameClock)
+            putLong(KEY_CUSTOM_PRIMARY_MS, customPrimaryDurationMs)
+            putString(KEY_CUSTOM_SECONDARY_KIND, customSecondaryKind)
+            putLong(KEY_CUSTOM_SECONDARY_MS, customSecondaryDurationMs)
+            putBoolean(KEY_CUSTOM_IS_FLAG_GAME, customIsFlagGame)
         }
     }
 
@@ -72,6 +107,12 @@ object AppTimerSettings {
     private const val KEY_HALFTIME = "halftimeDurationMs"
     private const val KEY_BW = "blackAndWhite"
     private const val KEY_MUTED_VIBRATIONS = "mutedAlertEvents"
+    private const val KEY_PRESET = "presetId"
+    private const val KEY_CUSTOM_PRIMARY_IS_GAME = "customPrimaryIsGame"
+    private const val KEY_CUSTOM_PRIMARY_MS = "customPrimaryDurationMs"
+    private const val KEY_CUSTOM_SECONDARY_KIND = "customSecondaryKind"
+    private const val KEY_CUSTOM_SECONDARY_MS = "customSecondaryDurationMs"
+    private const val KEY_CUSTOM_IS_FLAG_GAME = "customIsFlagGame"
     private const val KEY_ALERT_VOLUME = "alertVolumePercent"
     private const val DEFAULT_ALERT_VOLUME = 100
     private const val DEFAULT_TACKLE_GAME_MS = 12L * 60L * 1_000L
