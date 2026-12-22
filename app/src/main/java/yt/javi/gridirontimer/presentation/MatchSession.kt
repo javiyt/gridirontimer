@@ -19,6 +19,7 @@ import yt.javi.gridirontimer.presentation.viewmodel.MatchMode
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.SharedPrefsMatchHistoryStore
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutController
+import yt.javi.gridirontimer.presentation.viewmodel.TouchdownController
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerRules
@@ -174,6 +175,9 @@ internal class MatchSessions(
     /** Records and charges timeouts for the active match (#84). Null when no match is active. */
     var timeoutController: TimeoutController? = null
         private set
+    /** Records touchdowns with team, jersey and mode-specific clock handling (#85). Null when no match is active. */
+    var touchdownController: TouchdownController? = null
+        private set
     var onServiceUpdate: (() -> Unit)? = null
     var editingSettings = false
         set(value) {
@@ -250,6 +254,20 @@ internal class MatchSessions(
                 ?: AppTimerSettings.timeoutsPerHalfFor(match.flag)
             TimeoutController(history, id, mode, allowance, match.game, match.period, scheduler, match.timeout)
         }
+        // The two-minute threshold is the one snapshotted with the match, so the touchdown clock
+        // policy uses the game's own setting even after a process recreation (#85).
+        touchdownController = currentMatchId?.let { id ->
+            TouchdownController(
+                history,
+                id,
+                MatchMode.fromFlag(match.flag),
+                match.config.twoMinuteWarningStartMs,
+                match.game,
+                match.period,
+                scheduler,
+                wallTime
+            )
+        }
         match.alerts { TimerUtils.alert(app, it) }
         match.clocks.values.forEach { clock ->
             clock.onChange = { if (current === match) save(match) }
@@ -264,6 +282,7 @@ internal class MatchSessions(
         current = null
         currentMatchId = null
         timeoutController = null
+        touchdownController = null
         prefs.edit { clear() }
         onServiceUpdate?.invoke()
     }

@@ -55,6 +55,7 @@ import yt.javi.gridirontimer.presentation.viewmodel.TimerConfigs
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutController
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutTeam
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutUsage
+import yt.javi.gridirontimer.presentation.viewmodel.TouchdownController
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerState
 import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
@@ -108,6 +109,7 @@ internal fun TimerScreen(
     viewModels: TimerScreenViewModels,
     isAmbientMode: Boolean = false,
     timeoutController: TimeoutController? = null,
+    touchdownController: TouchdownController? = null,
     stemHandlerCallbacks: StemHandlerCallbacks = StemHandlerCallbacks(),
     onStartHalftime: () -> Unit = {},
     onSkipHalftime: () -> Unit = {},
@@ -125,6 +127,10 @@ internal fun TimerScreen(
     val halftimeState by viewModels.halftimeViewModel.state.collectAsState()
     val halftimeRemaining by viewModels.halftimeViewModel.time.collectAsState()
     val period by viewModels.period.collectAsState()
+
+    // Reading the revision subscribes to touchdown draft changes so the entry screen opens and
+    // closes on record/confirm/cancel (#85).
+    touchdownController?.revision
 
     // Manual clock correction screen, opened by a long press on a paused game clock.
     var showCorrection by remember { mutableStateOf(false) }
@@ -263,7 +269,15 @@ internal fun TimerScreen(
                         onDone = { showCorrection = false }
                     )
                 } else if (timeoutState !in listOf(TimerState.Running, TimerState.Paused)) {
-                    if (halftimePending) {
+                    if (!isAmbientMode && touchdownController != null && touchdownController.openTouchdown() != null) {
+                        // A touchdown draft is open: keep the game clock visible while the official
+                        // enters the team and jersey (#85).
+                        TouchdownEntryScreen(
+                            controller = touchdownController,
+                            gameClockRemaining = if (gameClockState == TimerState.Idle) duration else gameClockRemaining,
+                            periodLabel = periodLabel
+                        )
+                    } else if (halftimePending) {
                         HalftimePendingScreen(
                             isAmbientMode = isAmbientMode,
                             onStartHalftime = onStartHalftime,
@@ -291,6 +305,7 @@ internal fun TimerScreen(
                             playClockPresetDuration = playClockPresetDuration,
                             flagActiveButton = flagActiveButton,
                             timeoutController = timeoutController,
+                            touchdownController = touchdownController,
                             gameClockDuration = displayDuration,
                             timeoutDurationMs = timerConfig.timeoutDurationMs,
                             periodLabel = periodLabel,
@@ -318,6 +333,7 @@ internal fun TimerScreen(
                             playClockPresetDuration = playClockPresetDuration,
                             flagActiveButton = flagActiveButton,
                             timeoutController = timeoutController,
+                            touchdownController = touchdownController,
                             gameClockRemaining = gameClockRemaining,
                             gameClockState = gameClockState,
                             gameClockDuration = duration,
@@ -362,6 +378,7 @@ private fun GameAndPlayClockScreen(
     periodLabel: String,
     inHalftime: Boolean,
     timeoutController: TimeoutController? = null,
+    touchdownController: TouchdownController? = null,
     isAmbientMode: Boolean = false,
     onSkipHalftime: () -> Unit = {},
     onPausedClockLongPress: () -> Unit = {}
@@ -388,7 +405,13 @@ private fun GameAndPlayClockScreen(
             flagActiveButton = flagActiveButton
         )
         Spacer(modifier = Modifier.height(10.dp))
-        TimeoutButton(isFlagMode, state, callbacks, timeoutDurationMs, timeoutController)
+        Row(horizontalArrangement = Arrangement.Center) {
+            TimeoutButton(isFlagMode, state, callbacks, timeoutDurationMs, timeoutController)
+            if (touchdownController != null) {
+                Spacer(modifier = Modifier.width(12.dp))
+                TouchdownButton(touchdownController)
+            }
+        }
     }
     // During the break the only extra control is skipping it.
     if (!isAmbientMode && inHalftime) {
@@ -428,6 +451,7 @@ private fun PlayClockPrimaryScreen(
     periodLabel: String,
     callbacks: GameAndPlayClockScreenCallbacks,
     timeoutController: TimeoutController? = null,
+    touchdownController: TouchdownController? = null,
     isAmbientMode: Boolean = false
 ) {
     // Idle duration of the primary play clock: an explicit custom length wins, otherwise
@@ -464,21 +488,27 @@ private fun PlayClockPrimaryScreen(
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
-        TimeoutButton(
-            isFlagMode = isFlagMode,
-            state = GameAndPlayClockScreenState(
-                gameClockRemaining = gameClockRemaining,
-                gameClockState = gameClockState,
-                gameClockViewModel = viewModels.gameClockViewModel,
-                playClockViewModel = viewModels.playClockViewModel,
-                playClockState = activePlayClockState,
-                playClockRemaining = activePlayClockRemaining,
-                timeoutViewModel = viewModels.timeoutViewModel
-            ),
-            callbacks = callbacks,
-            timeoutDurationMs = timeoutDurationMs,
-            timeoutController = timeoutController
-        )
+        Row(horizontalArrangement = Arrangement.Center) {
+            TimeoutButton(
+                isFlagMode = isFlagMode,
+                state = GameAndPlayClockScreenState(
+                    gameClockRemaining = gameClockRemaining,
+                    gameClockState = gameClockState,
+                    gameClockViewModel = viewModels.gameClockViewModel,
+                    playClockViewModel = viewModels.playClockViewModel,
+                    playClockState = activePlayClockState,
+                    playClockRemaining = activePlayClockRemaining,
+                    timeoutViewModel = viewModels.timeoutViewModel
+                ),
+                callbacks = callbacks,
+                timeoutDurationMs = timeoutDurationMs,
+                timeoutController = timeoutController
+            )
+            if (touchdownController != null) {
+                Spacer(modifier = Modifier.width(12.dp))
+                TouchdownButton(touchdownController)
+            }
+        }
     }
 }
 
@@ -868,6 +898,129 @@ private fun TimeoutButton(
         colors = ButtonDefaults.secondaryButtonColors()
     ) {
         Text(text = stringResource(R.string.timeout))
+    }
+}
+
+@Composable
+private fun TouchdownButton(touchdownController: TouchdownController) {
+    Button(
+        onClick = {
+            // Capture the game clock and period at the instant of the tap, apply the mode-specific
+            // clock policy and open a pending touchdown draft for the team/jersey entry (#85).
+            touchdownController.recordTouchdown()
+        },
+        modifier = Modifier.width(92.dp),
+        colors = ButtonDefaults.primaryButtonColors()
+    ) {
+        Text(text = stringResource(R.string.touchdown))
+    }
+}
+
+/**
+ * Team and jersey entry shown while a touchdown draft is open (#85). The game clock stays visible at
+ * the top while the details are entered; the official picks Home or Away, sets the scorer's jersey
+ * (0 is a valid value) and confirms or cancels. Confirming records the touchdown once; cancelling
+ * adds no points and leaves any later clock control to the official.
+ */
+@Composable
+private fun TouchdownEntryScreen(
+    controller: TouchdownController,
+    gameClockRemaining: Long,
+    periodLabel: String,
+) {
+    var team by remember { mutableStateOf<TimeoutTeam?>(null) }
+    var jersey by remember { mutableStateOf(0) }
+
+    // The game clock stays visible (and keeps running above the Flag threshold) while entering.
+    Text(
+        text = "$periodLabel  ${TimerUtils.formatTime(gameClockRemaining)}",
+        style = TextStyle(
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colors.onSurface,
+            textAlign = TextAlign.Center
+        )
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.Center) {
+        TeamToggleButton(
+            label = stringResource(R.string.timeout_home),
+            selected = team == TimeoutTeam.HOME,
+            onClick = { team = TimeoutTeam.HOME }
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        TeamToggleButton(
+            label = stringResource(R.string.timeout_away),
+            selected = team == TimeoutTeam.AWAY,
+            onClick = { team = TimeoutTeam.AWAY }
+        )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    // Jersey stepper; 0 is a valid value so it is never skipped.
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Button(
+            onClick = { jersey = (jersey - 1).coerceAtLeast(0) },
+            modifier = Modifier.width(44.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = "-", fontSize = 16.sp)
+        }
+        Text(
+            text = stringResource(R.string.touchdown_jersey, jersey),
+            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colors.onSurface)
+        )
+        Button(
+            onClick = { jersey = (jersey + 1).coerceAtMost(99) },
+            modifier = Modifier.width(44.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = "+", fontSize = 16.sp)
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.Center) {
+        Button(
+            onClick = { team?.let { controller.confirm(it, jersey) } },
+            enabled = team != null,
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.primaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.touchdown_confirm), fontSize = 13.sp)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Button(
+            onClick = { controller.cancel() },
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.timeout_cancel), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun TeamToggleButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.width(76.dp),
+        colors = if (selected) {
+            ButtonDefaults.primaryButtonColors()
+        } else {
+            ButtonDefaults.secondaryButtonColors()
+        }
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+        )
     }
 }
 
