@@ -133,4 +133,41 @@ class AppTimerSettingsPersistenceTest {
         AppTimerSettings.init(context)
         assertTrue(AppTimerSettings.batteryAlertsEnabled)
     }
+
+    @Test
+    fun `flag and tackle timeout allowances are saved separately and survive a restart`() {
+        AppTimerSettings.init(context)
+        assertEquals(DEFAULT_TIMEOUTS_PER_HALF, AppTimerSettings.flagTimeoutsPerHalf)
+        assertEquals(DEFAULT_TIMEOUTS_PER_HALF, AppTimerSettings.tackleTimeoutsPerHalf)
+
+        AppTimerSettings.flagTimeoutsPerHalf = 3
+        AppTimerSettings.tackleTimeoutsPerHalf = 4
+        AppTimerSettings.save()
+
+        AppTimerSettings.init(context)
+        assertEquals(3, AppTimerSettings.flagTimeoutsPerHalf)
+        assertEquals(4, AppTimerSettings.tackleTimeoutsPerHalf)
+        assertEquals(3, AppTimerSettings.timeoutsPerHalfFor(true))
+        assertEquals(4, AppTimerSettings.timeoutsPerHalfFor(false))
+
+        // Leave the store clean for other tests in this class.
+        context.getSharedPreferences("timer_settings_v1", Context.MODE_PRIVATE)
+            .edit().remove("flagTimeoutsPerHalf").remove("tackleTimeoutsPerHalf").apply()
+        AppTimerSettings.init(context)
+        assertEquals(DEFAULT_TIMEOUTS_PER_HALF, AppTimerSettings.flagTimeoutsPerHalf)
+    }
+
+    @Test
+    fun `negative timeout allowances are clamped to zero on load`() {
+        val store = context.getSharedPreferences("timer_settings_v1", Context.MODE_PRIVATE)
+        store.edit().putInt("flagTimeoutsPerHalf", -2).putInt("tackleTimeoutsPerHalf", -1).apply()
+
+        AppTimerSettings.init(context)
+        assertEquals(0, AppTimerSettings.flagTimeoutsPerHalf)
+        assertEquals(0, AppTimerSettings.tackleTimeoutsPerHalf)
+
+        // Leave the store clean for other tests in this class.
+        store.edit().remove("flagTimeoutsPerHalf").remove("tackleTimeoutsPerHalf").apply()
+        AppTimerSettings.init(context)
+    }
 }

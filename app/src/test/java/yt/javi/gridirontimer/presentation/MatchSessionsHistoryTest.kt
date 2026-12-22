@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import yt.javi.gridirontimer.presentation.viewmodel.EventCapture
+import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.viewmodel.FakeCountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.MatchEventKind
 import yt.javi.gridirontimer.presentation.viewmodel.MatchMode
@@ -115,5 +116,31 @@ class MatchSessionsHistoryTest {
         assertEquals(1, store.history.eventsFor(matchId).size)
         assertEquals(1, store.history.eventsFor(matchId).single().period)
         assertFalse(checkNotNull(store.history.match(matchId)).completed)
+    }
+
+    @Test
+    fun thePerHalfAllowanceIsSnapshottedAtBeginAndIgnoresLaterSettingsChanges() {
+        val previousFlag = AppTimerSettings.flagTimeoutsPerHalf
+        val previousTackle = AppTimerSettings.tackleTimeoutsPerHalf
+        try {
+            AppTimerSettings.tackleTimeoutsPerHalf = 3
+            val store = load()
+            store.begin(720_000, false) // Tackle.
+            val matchId = checkNotNull(store.currentMatchId)
+            assertEquals(3, checkNotNull(store.history.match(matchId)).timeoutsPerHalf)
+            assertEquals(3, checkNotNull(store.timeoutController).allowance)
+
+            // A later Settings change applies to new matches, not this active one.
+            AppTimerSettings.tackleTimeoutsPerHalf = 5
+            assertEquals(3, checkNotNull(store.history.match(matchId)).timeoutsPerHalf)
+            assertEquals(3, checkNotNull(store.timeoutController).allowance)
+
+            // Restoring the process reuses the match and keeps its snapshotted allowance.
+            val restored = load()
+            assertEquals(3, checkNotNull(restored.timeoutController).allowance)
+        } finally {
+            AppTimerSettings.tackleTimeoutsPerHalf = previousTackle
+            AppTimerSettings.flagTimeoutsPerHalf = previousFlag
+        }
     }
 }

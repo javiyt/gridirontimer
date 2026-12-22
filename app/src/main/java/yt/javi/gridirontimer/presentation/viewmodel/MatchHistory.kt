@@ -14,6 +14,12 @@ internal enum class MatchMode {
 }
 
 /**
+ * Default timeouts allowed per team per half. Saved with each match so later Settings changes only
+ * affect new games (see #84); kept here so the record default and the Settings default agree.
+ */
+internal const val DEFAULT_TIMEOUTS_PER_HALF = 2
+
+/**
  * The kind of a recorded match event. The set is intentionally small here; later tickets attach
  * the watch UI and mode-specific clock handling to [TIMEOUT], [TOUCHDOWN] and [TRY].
  */
@@ -48,6 +54,8 @@ internal data class MatchRecord(
     val startedAtMs: Long,
     val periodCount: Int,
     val completed: Boolean = false,
+    /** Timeouts allowed per team per half, snapshotted when the match started (#84). */
+    val timeoutsPerHalf: Int = DEFAULT_TIMEOUTS_PER_HALF,
 )
 
 /**

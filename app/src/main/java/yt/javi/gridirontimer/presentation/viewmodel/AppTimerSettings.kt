@@ -11,6 +11,10 @@ object AppTimerSettings {
     var flagGameDurationMs by mutableStateOf(TimerConfigs.Default.flagGameDurationMs)
     var tackleGameDurationMs by mutableStateOf(DEFAULT_TACKLE_GAME_MS)
     var timeoutDurationMs by mutableStateOf(TimerConfigs.Default.timeoutDurationMs)
+    // Timeouts allowed per team per half. Flag and Tackle are saved separately and are independent
+    // of the timeout clock duration; each half starts fresh with the full allowance (#84).
+    var flagTimeoutsPerHalf by mutableStateOf(DEFAULT_TIMEOUTS_PER_HALF)
+    var tackleTimeoutsPerHalf by mutableStateOf(DEFAULT_TIMEOUTS_PER_HALF)
     var twoMinuteWarningMs by mutableStateOf(TimerConfigs.Default.twoMinuteWarningStartMs)
     var halftimeDurationMs by mutableStateOf(TimerConfigs.Default.halftimeDurationMs)
     // Battery saver: renders the whole UI in black & white (grayscale).
@@ -39,6 +43,9 @@ object AppTimerSettings {
 
     val activePreset: TimerPreset get() = TimerPreset.fromId(presetId)
 
+    /** The configured per-half timeout allowance for the given game mode. */
+    fun timeoutsPerHalfFor(flag: Boolean): Int = if (flag) flagTimeoutsPerHalf else tackleTimeoutsPerHalf
+
     val customPresetConfig: CustomPresetConfig
         get() = CustomPresetConfig(
             primaryIsGameClock = customPrimaryIsGameClock,
@@ -66,6 +73,8 @@ object AppTimerSettings {
         flagGameDurationMs = store.getLong(KEY_FLAG, TimerConfigs.Default.flagGameDurationMs)
         tackleGameDurationMs = store.getLong(KEY_TACKLE, DEFAULT_TACKLE_GAME_MS)
         timeoutDurationMs = store.getLong(KEY_TIMEOUT, TimerConfigs.Default.timeoutDurationMs)
+        flagTimeoutsPerHalf = store.getInt(KEY_FLAG_TIMEOUTS, DEFAULT_TIMEOUTS_PER_HALF).coerceAtLeast(0)
+        tackleTimeoutsPerHalf = store.getInt(KEY_TACKLE_TIMEOUTS, DEFAULT_TIMEOUTS_PER_HALF).coerceAtLeast(0)
         twoMinuteWarningMs = store.getLong(KEY_WARNING, TimerConfigs.Default.twoMinuteWarningStartMs)
         halftimeDurationMs = store.getLong(KEY_HALFTIME, TimerConfigs.Default.halftimeDurationMs)
         blackAndWhite = store.getBoolean(KEY_BW, false)
@@ -90,6 +99,8 @@ object AppTimerSettings {
             putLong(KEY_FLAG, flagGameDurationMs)
             putLong(KEY_TACKLE, tackleGameDurationMs)
             putLong(KEY_TIMEOUT, timeoutDurationMs)
+            putInt(KEY_FLAG_TIMEOUTS, flagTimeoutsPerHalf)
+            putInt(KEY_TACKLE_TIMEOUTS, tackleTimeoutsPerHalf)
             putLong(KEY_WARNING, twoMinuteWarningMs)
             putLong(KEY_HALFTIME, halftimeDurationMs)
             putBoolean(KEY_BW, blackAndWhite)
@@ -120,6 +131,8 @@ object AppTimerSettings {
     private const val KEY_FLAG = "flagGameDurationMs"
     private const val KEY_TACKLE = "tackleGameDurationMs"
     private const val KEY_TIMEOUT = "timeoutDurationMs"
+    private const val KEY_FLAG_TIMEOUTS = "flagTimeoutsPerHalf"
+    private const val KEY_TACKLE_TIMEOUTS = "tackleTimeoutsPerHalf"
     private const val KEY_WARNING = "twoMinuteWarningMs"
     private const val KEY_HALFTIME = "halftimeDurationMs"
     private const val KEY_BW = "blackAndWhite"

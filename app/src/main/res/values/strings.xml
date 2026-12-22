@@ -85,4 +85,15 @@
     <string name="pure_black">Pure black (AMOLED)</string>
     <string name="option_on">On</string>
     <string name="option_off">Off</string>
+    <string name="timeouts_per_half_flag">Timeouts per half (Flag)</string>
+    <string name="timeouts_per_half_tackle">Timeouts per half (Tackle)</string>
+    <string name="timeout_home">Home</string>
+    <string name="timeout_away">Away</string>
+    <string name="timeout_left">%1$d left</string>
+    <string name="timeout_used_of">%1$d/%2$d</string>
+    <string name="timeout_cancel">Cancel</string>
+    <string name="timeout_done">Done</string>
+    <string name="timeout_over_allowance">No timeouts left for %1$s. Charge anyway?</string>
+    <string name="timeout_charge">Charge</string>
+    <string name="timeout_back">Back</string>
 </resources>

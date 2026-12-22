@@ -97,4 +97,24 @@ class MatchHistoryStoreTest {
         assertTrue(historyPrefs.contains("history_v1"))
         assertFalse(activePrefs.contains("history_v1"))
     }
+
+    @Test
+    fun `the per-half allowance survives a round trip`() {
+        val match = MatchRecord("m1", MatchMode.FLAG, 0L, 2, timeoutsPerHalf = 3)
+        store().save(MatchHistorySnapshot(listOf(match), emptyList()))
+
+        assertEquals(3, store().load().matches.single().timeoutsPerHalf)
+    }
+
+    @Test
+    fun `a match saved without a per-half allowance falls back to the default`() {
+        // Simulates a record written before per-half allowances existed (#84).
+        val legacy =
+            """{"matches":[{"id":"m1","mode":"TACKLE","startedAt":1000,"periodCount":4,"completed":false}],"events":[]}"""
+        context.getSharedPreferences("match_history_v1", Context.MODE_PRIVATE)
+            .edit().putString("history_v1", legacy).commit()
+
+        val loaded = store().load()
+        assertEquals(DEFAULT_TIMEOUTS_PER_HALF, loaded.matches.single().timeoutsPerHalf)
+    }
 }

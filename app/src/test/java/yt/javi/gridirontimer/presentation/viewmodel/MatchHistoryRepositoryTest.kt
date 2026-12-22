@@ -215,4 +215,81 @@ class MatchHistoryRepositoryTest {
         assertEquals(MatchMode.FLAG, MatchMode.fromFlag(true))
         assertEquals(MatchMode.TACKLE, MatchMode.fromFlag(false))
     }
+
+    @Test
+    fun `createMatch stores the per-half allowance and clamps negatives`() {
+        val repository = newRepository()
+        val default = repository.createMatch(MatchMode.TACKLE, 4, startedAtMs = 1L)
+        assertEquals(DEFAULT_TIMEOUTS_PER_HALF, default.timeoutsPerHalf)
+
+        val explicit = repository.createMatch(MatchMode.FLAG, 2, startedAtMs = 2L, timeoutsPerHalf = 3)
+        assertEquals(3, explicit.timeoutsPerHalf)
+
+        val negative = repository.createMatch(MatchMode.FLAG, 2, startedAtMs = 3L, timeoutsPerHalf = -2)
+        assertEquals(0, negative.timeoutsPerHalf)
+    }
+
+    @Test
+    fun `assignTimeout charges a team, confirms the event and keeps the captured instant`() {
+        val repository = newRepository()
+        val match = repository.createMatch(MatchMode.TACKLE, 4, startedAtMs = 1L, timeoutsPerHalf = 2)
+        val event = repository.recordEvent(
+            match.id, MatchEventKind.TIMEOUT, reading(period = 2, clockMs = 90_000L, at = 77L)
+        )
+
+        assertTrue(repository.assignTimeout(match.id, event.id, TimeoutTeam.HOME))
+
+        val stored = repository.eventsFor(match.id).single()
+        assertEquals(MatchEventStatus.CONFIRMED, stored.status)
+        assertEquals("home", stored.values[EVENT_VALUE_TEAM])
+        // The original captured instant and period are preserved by the assignment.
+        assertEquals(2, stored.period)
+        assertEquals(90_000L, stored.gameClockMs)
+        assertEquals(77L, stored.capturedAtMs)
+        assertEquals(1, stored.revision)
+    }
+
+    @Test
+    fun `reassigning a timeout replaces the team so counts move once`() {
+        val repository = newRepository()
+        val match = repository.createMatch(MatchMode.TACKLE, 4, startedAtMs = 1L, timeoutsPerHalf = 2)
+        val event = repository.recordEvent(match.id, MatchEventKind.TIMEOUT, reading(period = 1))
+
+        repository.assignTimeout(match.id, event.id, TimeoutTeam.HOME)
+        repository.assignTimeout(match.id, event.id, TimeoutTeam.AWAY)
+
+        val stored = repository.eventsFor(match.id).single()
+        assertEquals("away", stored.values[EVENT_VALUE_TEAM])
+        val events = repository.eventsFor(match.id)
+        val homeUsed = TimeoutCounts.usageFor(TimeoutTeam.HOME, 1, 2, events, MatchMode.TACKLE)
+        val awayUsed = TimeoutCounts.usageFor(TimeoutTeam.AWAY, 1, 2, events, MatchMode.TACKLE)
+        assertEquals(0, homeUsed.used)
+        assertEquals(1, awayUsed.used)
+    }
+
+    @Test
+    fun `a timeout charged after halftime still counts toward its original half`() {
+        val repository = newRepository()
+        val match = repository.createMatch(MatchMode.TACKLE, 4, startedAtMs = 1L, timeoutsPerHalf = 2)
+        // Captured in Q1 (first half); the assignment keeps that period even if made later.
+        val event = repository.recordEvent(match.id, MatchEventKind.TIMEOUT, reading(period = 1, clockMs = 60_000L))
+
+        repository.assignTimeout(match.id, event.id, TimeoutTeam.HOME)
+
+        val events = repository.eventsFor(match.id)
+        val firstHalf = TimeoutCounts.usageFor(TimeoutTeam.HOME, 1, 2, events, MatchMode.TACKLE)
+        val secondHalf = TimeoutCounts.usageFor(TimeoutTeam.HOME, 2, 2, events, MatchMode.TACKLE)
+        assertEquals(1, firstHalf.used) // charged to the half it was captured in
+        assertEquals(0, secondHalf.used)
+        assertEquals(1, TimeoutCounts.totalUsed(TimeoutTeam.HOME, events))
+    }
+
+    @Test
+    fun `assignTimeout reports failure for an unknown event or match`() {
+        val repository = newRepository()
+        val match = repository.match()
+        assertFalse(repository.assignTimeout(match.id, "missing", TimeoutTeam.HOME))
+        assertFalse(repository.assignTimeout("missing", "missing", TimeoutTeam.HOME))
+        assertEquals(0, repository.eventsFor(match.id).size)
+    }
 }
