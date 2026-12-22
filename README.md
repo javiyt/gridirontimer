@@ -14,6 +14,7 @@ GridironTimer is a specialized smartwatch app designed to simplify and streamlin
   - [The Timers](#the-timers)
   - [Game Modes](#game-modes)
   - [Controls & Buttons](#controls--buttons)
+  - [Smart Battery Management](#smart-battery-management)
 - [Installation on Wear OS Device](#installation-on-wear-os-device)
 - [Troubleshooting](#troubleshooting)
 
@@ -37,6 +38,7 @@ Whether you're managing the official game clock, monitoring the offense's play c
 - **Quick-Start Controls**: One-tap access to the most common timer operations
 - **Clear Visual Feedback**: Large, easy-to-read countdown display with visual alerts as time runs out
 - **Black & White Battery Mode**: An optional grayscale display maximises contrast and minimises power draw on the AMOLED panel
+- **Smart Battery Management**: A discreet battery indicator with a real-consumption runtime estimate, low-battery alerts at 30/20/10%, automatic power-saving and an optional pure-black AMOLED mode keep the watch alive through long games
 - **No Internet Required**: Works completely offline
 - **Optimized for Wrist Display**: Designed specifically for the small screen of a smartwatch
 
@@ -131,6 +133,17 @@ GridironTimer is fully compatible with your Wear OS smartwatch's physical button
 Double and triple presses keep the play-clock and timeout shortcuts (40 s / 25 s play clock, timeout), and a long press starts the timeout in tackle mode. The system **power/wake button is never intercepted**, so waking the watch works as usual.
 
 - **Swipe Gestures**: Swipe left/right to navigate between different screens
+
+### Smart Battery Management
+
+A full game can outlast a watch battery, so GridironTimer monitors the charge throughout the match and adapts to keep you going:
+
+- **Discreet battery indicator**: The current charge — plus an estimated remaining time while discharging, e.g. `85%  ~2h 10m` — is shown at the top of the timer and main screens. It stays out of the way (small, muted, hidden in ambient mode) and turns red at or below the lowest alert threshold.
+- **Low-battery alerts**: The watch vibrates the first time the battery drops to **30%, 20% and 10%**. Alerts route through the same system as the match timers, so they honour your alert volume and can be muted in Settings. Each threshold alerts once per crossing and never while charging.
+- **Battery-life estimate**: Instead of a generic guess, the app extrapolates from the watch's **real observed consumption** over the last few minutes of play, so the estimate reflects how the battery is actually being drained.
+- **Automatic power-saving**: When the battery falls to 30% or less while discharging, GridironTimer automatically switches to a power-saving render — animations are suppressed and the background turns pure black — to squeeze the most runtime out of the remaining charge. The clocks keep running normally.
+- **Pure-black AMOLED mode**: Optionally force a pure-black background at all times. Pure black turns AMOLED pixels fully off, the biggest per-pixel power saving available on the panel.
+- **Everything is configurable**: Low-battery alerts, automatic power-saving, animations and the pure-black AMOLED background each have an on/off toggle in **Settings**.
 
 ---
 

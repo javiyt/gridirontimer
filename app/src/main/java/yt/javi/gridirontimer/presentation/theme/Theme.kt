@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
+import yt.javi.gridirontimer.presentation.viewmodel.BatteryState
 
 private val GridironColors = Colors(
     primary = Color(0xFF66C3FF),
@@ -43,12 +44,23 @@ private val GridironColorsBw = Colors(
     onSurface = GridironColors.onSurface.toGrayscale()
 )
 
+/**
+ * Whether backgrounds render pure black: either the user enabled the AMOLED option or
+ * automatic power-saving is engaged. Pure black turns AMOLED pixels fully off, the biggest
+ * per-pixel power saving available on the panel.
+ */
+@Composable
+private fun pureBlackActive(): Boolean =
+    AppTimerSettings.pureBlackAmoled || BatteryState.monitor.powerSaveActive
+
 @Composable
 fun GridironTimerTheme(
     content: @Composable () -> Unit
 ) {
     // Black & white mode keeps the AMOLED panel spending the least power and maximises contrast.
-    val colors = if (AppTimerSettings.blackAndWhite) GridironColorsBw else GridironColors
+    val base = if (AppTimerSettings.blackAndWhite) GridironColorsBw else GridironColors
+    // Pure black (AMOLED option or power-saving) switches the backdrop to fully-off pixels.
+    val colors = if (pureBlackActive()) base.copy(background = Color.Black, surface = Color.Black) else base
     MaterialTheme(
         colors = colors,
         content = content
@@ -58,9 +70,13 @@ fun GridironTimerTheme(
 /**
  * Radial background gradient shared by the screens. The fixed center tint is converted to
  * grayscale in black & white mode so the entire backdrop stays monochrome on the AMOLED panel.
+ * In pure black mode the gradient collapses to solid black (no lit pixels at the center).
  */
 @Composable
 fun backgroundGradientBrush(center: Color, radius: Float = 360f): Brush {
+    if (pureBlackActive()) {
+        return Brush.radialGradient(colors = listOf(Color.Black, Color.Black), radius = radius)
+    }
     val tint = if (AppTimerSettings.blackAndWhite) center.toGrayscale() else center
     return Brush.radialGradient(
         colors = listOf(tint, MaterialTheme.colors.background),

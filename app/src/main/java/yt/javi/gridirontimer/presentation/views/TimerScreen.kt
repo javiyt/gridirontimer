@@ -1,6 +1,5 @@
 package yt.javi.gridirontimer.presentation.views
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -46,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.theme.backgroundGradientBrush
+import yt.javi.gridirontimer.presentation.theme.animatedValue
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.PresetLayout
@@ -335,6 +335,10 @@ fun TimerScreen(
                     )
                 }
             }
+            if (!isAmbientMode) {
+                // Discreet battery readout; hidden in ambient mode to keep it minimal.
+                BatteryIndicator(modifier = Modifier.align(Alignment.TopCenter))
+            }
         }
     }
 }
@@ -482,10 +486,10 @@ private fun PrimaryPlayClockDisplay(
     periodLabel: String,
     isAmbientMode: Boolean = false
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (activePlayClockState is TimerState.Running) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 300f),
-        label = "play_clock_primary_progress"
+    val progress = animatedValue(
+        if (activePlayClockState is TimerState.Running) 1f else 0f,
+        spring(dampingRatio = 0.82f, stiffness = 300f),
+        "play_clock_primary_progress"
     )
     val clockColor = if (isAmbientMode) Color.White else lerp(
         MaterialTheme.colors.onSurface, MaterialTheme.colors.onBackground, progress
@@ -736,10 +740,10 @@ private fun GameClockDisplay(
     isAmbientMode: Boolean = false,
     onPausedLongPress: () -> Unit = {}
 ) {
-    val gameClockProgress by animateFloatAsState(
-        targetValue = if (gameClockState is TimerState.Running) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 300f),
-        label = "game_clock_progress"
+    val gameClockProgress = animatedValue(
+        if (gameClockState is TimerState.Running) 1f else 0f,
+        spring(dampingRatio = 0.82f, stiffness = 300f),
+        "game_clock_progress"
     )
     val gameClockColor = if (isAmbientMode) Color.White else lerp(MaterialTheme.colors.onSurface, MaterialTheme.colors.onBackground, gameClockProgress)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -943,10 +947,10 @@ private fun TimeOutScreen(
     gameClockRemaining: Long,
     isAmbientMode: Boolean = false
 ) {
-    val timeoutProgress by animateFloatAsState(
-        targetValue = if (timeoutState is TimerState.Running) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 260f),
-        label = "timeout_progress"
+    val timeoutProgress = animatedValue(
+        if (timeoutState is TimerState.Running) 1f else 0f,
+        spring(dampingRatio = 0.8f, stiffness = 260f),
+        "timeout_progress"
     )
     val timeoutColor = if (isAmbientMode) Color.White else lerp(MaterialTheme.colors.onSurface, MaterialTheme.colors.secondary, timeoutProgress)
     Text(

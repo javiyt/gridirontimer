@@ -100,4 +100,37 @@ class AppTimerSettingsPersistenceTest {
         AppTimerSettings.init(context)
         assertEquals(TimerPreset.GAME_CLOCK, AppTimerSettings.activePreset)
     }
+
+    @Test
+    fun `battery management settings survive a restart`() {
+        AppTimerSettings.init(context)
+        // Sensible defaults for a long game: alerts and animations on, power-saving on, pure black off.
+        assertTrue(AppTimerSettings.batteryAlertsEnabled)
+        assertTrue(AppTimerSettings.autoPowerSaveEnabled)
+        assertTrue(AppTimerSettings.animationsEnabled)
+        assertFalse(AppTimerSettings.pureBlackAmoled)
+
+        AppTimerSettings.batteryAlertsEnabled = false
+        AppTimerSettings.autoPowerSaveEnabled = false
+        AppTimerSettings.animationsEnabled = false
+        AppTimerSettings.pureBlackAmoled = true
+        AppTimerSettings.save()
+
+        AppTimerSettings.init(context)
+        assertFalse(AppTimerSettings.batteryAlertsEnabled)
+        assertFalse(AppTimerSettings.autoPowerSaveEnabled)
+        assertFalse(AppTimerSettings.animationsEnabled)
+        assertTrue(AppTimerSettings.pureBlackAmoled)
+
+        // Leave the store clean for other tests in this class.
+        context.getSharedPreferences("timer_settings_v1", Context.MODE_PRIVATE)
+            .edit()
+            .remove("batteryAlertsEnabled")
+            .remove("autoPowerSaveEnabled")
+            .remove("animationsEnabled")
+            .remove("pureBlackAmoled")
+            .apply()
+        AppTimerSettings.init(context)
+        assertTrue(AppTimerSettings.batteryAlertsEnabled)
+    }
 }

@@ -27,6 +27,15 @@ object AppTimerSettings {
     var customSecondaryKind by mutableStateOf(SecondaryClockKind.PLAY_25_40.id)
     var customSecondaryDurationMs by mutableStateOf(DEFAULT_CUSTOM_CLOCK_MS)
     var customIsFlagGame by mutableStateOf(false)
+    // Smart battery management for long games (see BatteryState / BatteryRules).
+    // Alert when the battery drops below the 30 / 20 / 10 % thresholds.
+    var batteryAlertsEnabled by mutableStateOf(true)
+    // Automatically engage power-saving (animations off, pure black) at low battery.
+    var autoPowerSaveEnabled by mutableStateOf(true)
+    // Animate the UI; disabled here or by power-saving, clocks still run.
+    var animationsEnabled by mutableStateOf(true)
+    // Render backgrounds pure black for real AMOLED panel power savings.
+    var pureBlackAmoled by mutableStateOf(false)
 
     val activePreset: TimerPreset get() = TimerPreset.fromId(presetId)
 
@@ -69,6 +78,10 @@ object AppTimerSettings {
             ?: SecondaryClockKind.PLAY_25_40.id
         customSecondaryDurationMs = store.getLong(KEY_CUSTOM_SECONDARY_MS, DEFAULT_CUSTOM_CLOCK_MS)
         customIsFlagGame = store.getBoolean(KEY_CUSTOM_IS_FLAG_GAME, false)
+        batteryAlertsEnabled = store.getBoolean(KEY_BATTERY_ALERTS, true)
+        autoPowerSaveEnabled = store.getBoolean(KEY_AUTO_POWER_SAVE, true)
+        animationsEnabled = store.getBoolean(KEY_ANIMATIONS, true)
+        pureBlackAmoled = store.getBoolean(KEY_PURE_BLACK, false)
     }
 
     /** Persists the current settings; called when the user saves them in Settings. */
@@ -88,6 +101,10 @@ object AppTimerSettings {
             putString(KEY_CUSTOM_SECONDARY_KIND, customSecondaryKind)
             putLong(KEY_CUSTOM_SECONDARY_MS, customSecondaryDurationMs)
             putBoolean(KEY_CUSTOM_IS_FLAG_GAME, customIsFlagGame)
+            putBoolean(KEY_BATTERY_ALERTS, batteryAlertsEnabled)
+            putBoolean(KEY_AUTO_POWER_SAVE, autoPowerSaveEnabled)
+            putBoolean(KEY_ANIMATIONS, animationsEnabled)
+            putBoolean(KEY_PURE_BLACK, pureBlackAmoled)
         }
     }
 
@@ -113,6 +130,10 @@ object AppTimerSettings {
     private const val KEY_CUSTOM_SECONDARY_KIND = "customSecondaryKind"
     private const val KEY_CUSTOM_SECONDARY_MS = "customSecondaryDurationMs"
     private const val KEY_CUSTOM_IS_FLAG_GAME = "customIsFlagGame"
+    private const val KEY_BATTERY_ALERTS = "batteryAlertsEnabled"
+    private const val KEY_AUTO_POWER_SAVE = "autoPowerSaveEnabled"
+    private const val KEY_ANIMATIONS = "animationsEnabled"
+    private const val KEY_PURE_BLACK = "pureBlackAmoled"
     private const val KEY_ALERT_VOLUME = "alertVolumePercent"
     private const val DEFAULT_ALERT_VOLUME = 100
     private const val DEFAULT_TACKLE_GAME_MS = 12L * 60L * 1_000L
