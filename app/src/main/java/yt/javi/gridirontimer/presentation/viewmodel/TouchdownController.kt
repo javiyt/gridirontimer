@@ -6,12 +6,14 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Glue between the touchdown UI and the durable match history (#85). The official taps TD as the
- * score happens: the game clock and period are captured first (via [EventCapture]), the mode-specific
- * clock policy is applied from that snapshot, and a pending, unassigned touchdown draft is opened.
- * The official then enters the team and jersey and confirms. Points are derived from the event
- * store, so a touchdown is only ever counted once, cancelling adds nothing, and a repeated tap or a
- * process recreation can never duplicate the score or lose the original captured instant.
+ * Glue between the touchdown/try UI and the durable match history (#85, #86). The official taps TD
+ * as the score happens: the game clock and period are captured first (via [EventCapture]), the
+ * mode-specific clock policy is applied from that snapshot, and a pending, unassigned touchdown
+ * draft is opened. The official then enters the team and jersey and confirms. Points are derived
+ * from the event store, so a touchdown is only ever counted once, cancelling adds nothing, and a
+ * repeated tap or a process recreation can never duplicate the score or lose the original captured
+ * instant. Once a touchdown is confirmed, the same controller exposes the linked try (#86): the
+ * outcome is recorded with one tap that captures its own game time and links it to the touchdown.
  */
 internal class TouchdownController(
     private val history: MatchHistoryRepository,
@@ -87,11 +89,66 @@ internal class TouchdownController(
         TouchdownRules.scoreFor(team, history.countedEvents(matchId))
 
     /**
-     * The most recent confirmed touchdown a try would follow, or null when there is none. This is how
-     * the pending try action is exposed once a touchdown is recorded (#85).
+     * The most recent confirmed touchdown whose try is still to be recorded (#86), or null when
+     * there is none: once the latest touchdown's try is resolved the TD control returns. This is
+     * how the pending try action is exposed after a touchdown is confirmed.
      */
-    fun pendingTryTarget(): MatchEvent? =
-        history.countedEvents(matchId)
+    fun pendingTryTarget(): MatchEvent? {
+        val touchdown = history.countedEvents(matchId)
             .filter { it.kind == MatchEventKind.TOUCHDOWN }
             .maxByOrNull { it.sequence }
+            ?: return null
+        val resolved = history.eventsFor(matchId).any {
+            it.kind == MatchEventKind.TRY &&
+                it.referenceEventId == touchdown.id &&
+                it.status.countsTowardTotals
+        }
+        return if (resolved) null else touchdown
+    }
+
+    /**
+     * Records the outcome of the try for the pending touchdown (#86) with one tap: the game clock
+     * and period are captured at the instant of the tap, the event is linked to the touchdown by
+     * id, carries the touchdown's team and the outcome, and resolves the sequence. The try never
+     * restarts the clock and never assigns the touchdown scorer. Idempotent: when a pending try
+     * draft for the target is already open — for instance after a process death between capture
+     * and resolution — it is completed instead of recording a second result. Returns null when no
+     * try is pending. [TryOutcome.NONE] closes the sequence without an attempt.
+     */
+    fun recordTry(outcome: TryOutcome): MatchEvent? {
+        val target = pendingTryTarget() ?: return null
+        val team = TimeoutTeam.fromValue(target.values[EVENT_VALUE_TEAM]) ?: return null
+        // Crash recovery: complete an already captured draft rather than duplicating the result.
+        val draft = history.pendingEvents(matchId).firstOrNull {
+            it.kind == MatchEventKind.TRY && it.referenceEventId == target.id
+        }
+        if (draft != null) {
+            if (history.confirmEvent(matchId, draft.id)) revision++
+            return resolvedCopy(draft.id) ?: draft
+        }
+        val snapshot = gameClock.snapshot()
+        val reading = TryRules.resolveReading(
+            EventCapture.read(gameClock, scheduler, period.value, wallTime()),
+            snapshot.state,
+            target.period,
+        )
+        val event = history.recordEvent(
+            matchId,
+            MatchEventKind.TRY,
+            reading,
+            values = mapOf(
+                EVENT_VALUE_TEAM to team.settingValue,
+                EVENT_VALUE_TRY_OUTCOME to outcome.settingValue,
+            ),
+            referenceEventId = target.id,
+        )
+        // The outcome was chosen at the tap, so no further input is needed: resolve at once.
+        history.confirmEvent(matchId, event.id)
+        revision++
+        return resolvedCopy(event.id) ?: event
+    }
+
+    /** The stored, up-to-date copy of an event after a mutation, so callers never see a stale status. */
+    private fun resolvedCopy(eventId: String): MatchEvent? =
+        history.eventsFor(matchId).firstOrNull { it.id == eventId }
 }

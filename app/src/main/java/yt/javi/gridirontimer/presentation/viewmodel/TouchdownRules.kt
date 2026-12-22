@@ -1,16 +1,14 @@
 package yt.javi.gridirontimer.presentation.viewmodel
 
 /**
- * Clock policy and scoring rules for touchdown capture (#85). The official taps TD as the score
- * happens: the mode-specific clock policy is applied immediately from the captured snapshot, and
- * points are derived from the event store so a touchdown is only ever counted once.
+ * Clock policy and scoring rules for touchdown and try capture (#85, #86). The official taps TD as
+ * the score happens: the mode-specific clock policy is applied immediately from the captured
+ * snapshot, and points are derived from the event store so a touchdown is only ever counted once
+ * and a try only ever resolves once.
  */
 internal object TouchdownRules {
     /** Points awarded for a confirmed touchdown. */
     const val TOUCHDOWN_POINTS = 6
-
-    /** Points awarded for a confirmed try (the conversion after a touchdown). */
-    const val TRY_POINTS = 2
 
     /** Key under which a touchdown (or try) event stores the scorer's jersey number. */
     const val EVENT_VALUE_JERSEY = "jersey"
@@ -34,10 +32,14 @@ internal object TouchdownRules {
         else -> gameClockMs <= twoMinuteWarningStartMs
     }
 
-    /** Points a [kind] contributes once it is counted (confirmed or corrected). */
-    fun pointsFor(kind: MatchEventKind): Int = when (kind) {
+    /**
+     * Points a counted event contributes: six for a touchdown, and for a try the points of its
+     * recorded [TryOutcome] — +1, +2, a miss or no attempt (the last two score nothing). A try
+     * without a known outcome contributes nothing rather than guessing.
+     */
+    fun pointsFor(event: MatchEvent): Int = when (event.kind) {
         MatchEventKind.TOUCHDOWN -> TOUCHDOWN_POINTS
-        MatchEventKind.TRY -> TRY_POINTS
+        MatchEventKind.TRY -> TryOutcome.fromValue(event.values[EVENT_VALUE_TRY_OUTCOME])?.points ?: 0
         MatchEventKind.TIMEOUT -> 0
     }
 
@@ -55,5 +57,5 @@ internal object TouchdownRules {
                 it.status.countsTowardTotals &&
                     TimeoutTeam.fromValue(it.values[EVENT_VALUE_TEAM]) == team
             }
-            .sumOf { pointsFor(it.kind) }
+            .sumOf { pointsFor(it) }
 }

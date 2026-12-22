@@ -13,11 +13,13 @@ class TouchdownRulesTest {
         status: MatchEventStatus = MatchEventStatus.CONFIRMED,
         team: TimeoutTeam? = null,
         jersey: Int? = null,
+        tryOutcome: TryOutcome? = null,
         sequence: Int = 1,
     ): MatchEvent {
         val values = mutableMapOf<String, String>()
         team?.let { values[EVENT_VALUE_TEAM] = it.settingValue }
         jersey?.let { values[TouchdownRules.EVENT_VALUE_JERSEY] = it.toString() }
+        tryOutcome?.let { values[EVENT_VALUE_TRY_OUTCOME] = it.settingValue }
         return MatchEvent(
             id = "e$sequence",
             matchId = "m",
@@ -68,12 +70,44 @@ class TouchdownRulesTest {
     // ---- points ----
 
     @Test
-    fun `points are six for a touchdown, two for a try and zero for a timeout`() {
+    fun `points follow the recorded outcome for every try kind`() {
         assertEquals(6, TouchdownRules.TOUCHDOWN_POINTS)
-        assertEquals(2, TouchdownRules.TRY_POINTS)
-        assertEquals(6, TouchdownRules.pointsFor(MatchEventKind.TOUCHDOWN))
-        assertEquals(2, TouchdownRules.pointsFor(MatchEventKind.TRY))
-        assertEquals(0, TouchdownRules.pointsFor(MatchEventKind.TIMEOUT))
+        assertEquals(1, TryOutcome.ONE.points)
+        assertEquals(2, TryOutcome.TWO.points)
+        assertEquals(0, TryOutcome.MISS.points)
+        assertEquals(0, TryOutcome.NONE.points)
+
+        assertEquals(6, TouchdownRules.pointsFor(event(kind = MatchEventKind.TOUCHDOWN)))
+        assertEquals(
+            1,
+            TouchdownRules.pointsFor(event(kind = MatchEventKind.TRY, tryOutcome = TryOutcome.ONE))
+        )
+        assertEquals(
+            2,
+            TouchdownRules.pointsFor(event(kind = MatchEventKind.TRY, tryOutcome = TryOutcome.TWO))
+        )
+        // A miss and no attempt both score nothing, but stay distinct outcomes.
+        assertEquals(
+            0,
+            TouchdownRules.pointsFor(event(kind = MatchEventKind.TRY, tryOutcome = TryOutcome.MISS))
+        )
+        assertEquals(
+            0,
+            TouchdownRules.pointsFor(event(kind = MatchEventKind.TRY, tryOutcome = TryOutcome.NONE))
+        )
+        // A try without a known outcome contributes nothing rather than guessing.
+        assertEquals(0, TouchdownRules.pointsFor(event(kind = MatchEventKind.TRY)))
+        assertEquals(0, TouchdownRules.pointsFor(event(kind = MatchEventKind.TIMEOUT)))
+    }
+
+    @Test
+    fun `try outcome values round-trip and unknown values are null`() {
+        assertEquals(TryOutcome.ONE, TryOutcome.fromValue("one"))
+        assertEquals(TryOutcome.TWO, TryOutcome.fromValue("two"))
+        assertEquals(TryOutcome.MISS, TryOutcome.fromValue("miss"))
+        assertEquals(TryOutcome.NONE, TryOutcome.fromValue("none"))
+        assertNull(TryOutcome.fromValue(null))
+        assertNull(TryOutcome.fromValue("three"))
     }
 
     // ---- jersey ----
@@ -93,11 +127,27 @@ class TouchdownRulesTest {
     fun `score sums the points of the counted events carrying the team`() {
         val events = listOf(
             event(kind = MatchEventKind.TOUCHDOWN, team = TimeoutTeam.HOME, jersey = 8, sequence = 1),
-            event(kind = MatchEventKind.TRY, team = TimeoutTeam.HOME, sequence = 2),
+            event(kind = MatchEventKind.TRY, team = TimeoutTeam.HOME, tryOutcome = TryOutcome.TWO, sequence = 2),
             event(kind = MatchEventKind.TOUCHDOWN, team = TimeoutTeam.AWAY, jersey = 0, sequence = 3),
         )
         assertEquals(8, TouchdownRules.scoreFor(TimeoutTeam.HOME, events)) // 6 + 2
         assertEquals(6, TouchdownRules.scoreFor(TimeoutTeam.AWAY, events))
+    }
+
+    @Test
+    fun `a touchdown with a linked try contributes 7, 8 or 6 points depending on the outcome`() {
+        // TD + one = 7, TD + two = 8, TD + miss = 6: the miss stays a visible, counted event.
+        fun scoreOf(outcome: TryOutcome): Int {
+            val events = listOf(
+                event(kind = MatchEventKind.TOUCHDOWN, team = TimeoutTeam.HOME, sequence = 1),
+                event(kind = MatchEventKind.TRY, team = TimeoutTeam.HOME, tryOutcome = outcome, sequence = 2),
+            )
+            return TouchdownRules.scoreFor(TimeoutTeam.HOME, events)
+        }
+        assertEquals(7, scoreOf(TryOutcome.ONE))
+        assertEquals(8, scoreOf(TryOutcome.TWO))
+        assertEquals(6, scoreOf(TryOutcome.MISS))
+        assertEquals(6, scoreOf(TryOutcome.NONE)) // closing without an attempt is not a miss and scores nothing
     }
 
     @Test
