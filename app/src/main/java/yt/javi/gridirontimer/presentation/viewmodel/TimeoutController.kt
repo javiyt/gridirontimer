@@ -79,6 +79,36 @@ internal class TimeoutController(
         return assigned
     }
 
+    /**
+     * Moves an already recorded timeout to [team] (#87): a pending, unassigned timeout is confirmed
+     * and charged, a confirmed one simply swaps teams. The captured instant, period and sequence
+     * never change, so the half it was originally captured in moves exactly once even when the
+     * correction happens after halftime. Returns false for unknown events or voided timeouts.
+     */
+    fun reassign(eventId: String, team: TimeoutTeam): Boolean {
+        val event = history.eventsFor(matchId)
+            .firstOrNull { it.id == eventId && it.kind == MatchEventKind.TIMEOUT }
+            ?: return false
+        if (event.status == MatchEventStatus.VOIDED) return false
+        val reassigned = history.assignTimeout(matchId, eventId, team)
+        if (reassigned) revision++
+        return reassigned
+    }
+
+    /**
+     * Voids a recorded timeout (#87) so it counts for neither team; its record stays in the
+     * history. Returns false for unknown events or timeouts that are already voided.
+     */
+    fun voidRecorded(eventId: String): Boolean {
+        val event = history.eventsFor(matchId)
+            .firstOrNull { it.id == eventId && it.kind == MatchEventKind.TIMEOUT }
+            ?: return false
+        if (event.status == MatchEventStatus.VOIDED) return false
+        val voided = history.voidEvent(matchId, eventId)
+        if (voided) revision++
+        return voided
+    }
+
     /** Discards the open unassigned timeout so it counts for neither team. */
     fun discardOpenTimeout() {
         val event = openTimeoutEvent() ?: return

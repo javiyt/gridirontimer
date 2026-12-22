@@ -148,6 +148,79 @@ internal class TouchdownController(
         return resolvedCopy(event.id) ?: event
     }
 
+    /**
+     * Updates a touchdown's team and jersey (#87), keeping the captured instant, period and
+     * sequence. A linked try follows the new team so the scoring sequence stays together; editing
+     * only the jersey changes neither team nor score, because points are derived from the event
+     * kind. Confirming a pending draft with it is allowed. Returns false for unknown events,
+     * non-touchdown ids or voided records.
+     */
+    fun updateTouchdown(eventId: String, team: TimeoutTeam, jersey: Int): Boolean {
+        val event = eventById(eventId)
+            ?.takeIf { it.kind == MatchEventKind.TOUCHDOWN && it.status != MatchEventStatus.VOIDED }
+            ?: return false
+        if (!history.assignTouchdown(matchId, eventId, team, jersey)) return false
+        linkedTryIds(eventId).forEach { history.setEventTeam(matchId, it, team) }
+        revision++
+        return true
+    }
+
+    /**
+     * Changes a counted try's outcome (#87): correcting +1 to +2 adds exactly one point and +2 to
+     * +1 removes one, keeping the captured instant and the link to the touchdown. A corrected try
+     * still counts toward totals. Returns false for unknown events or voided records.
+     */
+    fun updateTryOutcome(eventId: String, outcome: TryOutcome): Boolean {
+        val event = eventById(eventId)
+            ?.takeIf { it.kind == MatchEventKind.TRY && it.status != MatchEventStatus.VOIDED }
+            ?: return false
+        val updated = history.correctEvent(
+            matchId,
+            eventId,
+            event.values + (EVENT_VALUE_TRY_OUTCOME to outcome.settingValue),
+        )
+        if (updated) revision++
+        return updated
+    }
+
+    /**
+     * Voids a touchdown together with its linked try (#87) so both leave the totals at once; both
+     * records stay in the history. A voided touchdown no longer reopens its try sequence. Returns
+     * false for unknown events or non-touchdown ids.
+     */
+    fun voidTouchdown(eventId: String): Boolean {
+        val event = eventById(eventId)
+            ?.takeIf { it.kind == MatchEventKind.TOUCHDOWN }
+            ?: return false
+        val voided = history.voidEvent(matchId, eventId)
+        linkedTryIds(eventId).forEach { history.voidEvent(matchId, it) }
+        if (voided) revision++
+        return voided
+    }
+
+    /**
+     * Voids a try only (#87): the touchdown stays in the totals and its sequence reopens, so the
+     * outcome can be entered again. Returns false for unknown events, non-try ids or records that
+     * are already voided.
+     */
+    fun voidTry(eventId: String): Boolean {
+        val event = eventById(eventId)
+            ?.takeIf { it.kind == MatchEventKind.TRY && it.status != MatchEventStatus.VOIDED }
+            ?: return false
+        val voided = history.voidEvent(matchId, eventId)
+        if (voided) revision++
+        return voided
+    }
+
+    private fun eventById(eventId: String): MatchEvent? =
+        history.eventsFor(matchId).firstOrNull { it.id == eventId }
+
+    /** Ids of the tries linked to a touchdown, in capture order (#86, #87). */
+    private fun linkedTryIds(touchdownId: String): List<String> =
+        history.eventsFor(matchId)
+            .filter { it.kind == MatchEventKind.TRY && it.referenceEventId == touchdownId }
+            .map { it.id }
+
     /** The stored, up-to-date copy of an event after a mutation, so callers never see a stale status. */
     private fun resolvedCopy(eventId: String): MatchEvent? =
         history.eventsFor(matchId).firstOrNull { it.id == eventId }

@@ -38,6 +38,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.views.CustomTimerScreen
 import yt.javi.gridirontimer.presentation.views.MainScreen
+import yt.javi.gridirontimer.presentation.views.MatchSummaryScreen
 import yt.javi.gridirontimer.presentation.views.StemHandlerCallbacks
 import yt.javi.gridirontimer.presentation.views.TimerScreen
 
@@ -270,6 +271,9 @@ class MainActivity : ComponentActivity() {
         }
 
         object CustomTimer : Screen("custom_timer")
+
+        /** Compact match summary: scores, timeouts and the event timeline with corrections (#87). */
+        object MatchSummary : Screen("match_summary")
     }
 
     @Composable
@@ -309,6 +313,13 @@ class MainActivity : ComponentActivity() {
                     touchdownController = sessions.touchdownController,
                     onStartHalftime = active::startHalftime,
                     onSkipHalftime = active::skipHalftime,
+                    onOpenMatchSummary = if (
+                        sessions.timeoutController != null && sessions.touchdownController != null
+                    ) {
+                        { navController.navigate(Screen.MatchSummary.route) }
+                    } else {
+                        null
+                    },
                     stemHandlerCallbacks = StemHandlerCallbacks(
                         onPrimaryChange = { handler -> onStemPrimaryPressed = handler },
                         onPrimaryDoubleChange = { handler -> onStemPrimaryDoublePressed = handler },
@@ -316,6 +327,20 @@ class MainActivity : ComponentActivity() {
                         onPrimaryLongChange = { handler -> onStemPrimaryLongPressed = handler },
                         onRotaryChange = { handler -> onRotaryScroll = handler }
                     )
+                )
+            }
+            composable(Screen.MatchSummary.route) {
+                val active = sessions.current ?: return@composable
+                val matchId = sessions.currentMatchId ?: return@composable
+                val timeoutController = sessions.timeoutController ?: return@composable
+                val touchdownController = sessions.touchdownController ?: return@composable
+                MatchSummaryScreen(
+                    history = sessions.history,
+                    matchId = matchId,
+                    isFlagMode = active.flag,
+                    timeoutController = timeoutController,
+                    touchdownController = touchdownController,
+                    onBack = { navController.popBackStack() }
                 )
             }
             composable(Screen.CustomTimer.route) {
@@ -334,9 +359,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Restore a cold launch or notification tap, but let a deliberate swipe show Resume / End.
+        // The match summary is a deliberate detour, so it is never hijacked back to the timer.
         LaunchedEffect(match, resumeRequest) {
             val route = navController.currentDestination?.route
-            if (match != null && route != Screen.Timer.route) {
+            if (match != null &&
+                route != Screen.Timer.route &&
+                route != Screen.MatchSummary.route
+            ) {
                 navController.navigate(Screen.Timer.createRoute(match.duration, match.flag)) {
                     popUpTo(Screen.Main.route)
                     launchSingleTop = true

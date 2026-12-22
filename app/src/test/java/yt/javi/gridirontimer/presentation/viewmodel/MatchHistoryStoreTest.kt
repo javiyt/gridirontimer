@@ -78,6 +78,31 @@ class MatchHistoryStoreTest {
     }
 
     @Test
+    fun `voided events stay voided across a sync round trip`() {
+        val event = MatchEvent(
+            id = "e1",
+            matchId = "m1",
+            sequence = 1,
+            kind = MatchEventKind.TOUCHDOWN,
+            period = 1,
+            gameClockMs = 40_000L,
+            clockRunning = false,
+            capturedAtMs = 9_000L,
+            status = MatchEventStatus.VOIDED,
+            revision = 3,
+            values = mapOf("team" to "Home", "jersey" to "8"),
+        )
+        store().save(MatchHistorySnapshot(listOf(MatchRecord("m1", MatchMode.TACKLE, 0L, 4)), listOf(event)))
+
+        val loaded = store().load().events.single()
+        // An accidental entry voided on the watch stays excluded when it reaches the phone (#87).
+        assertEquals(MatchEventStatus.VOIDED, loaded.status)
+        assertFalse(loaded.status.countsTowardTotals)
+        assertEquals(3, loaded.revision)
+        assertEquals(mapOf("team" to "Home", "jersey" to "8"), loaded.values)
+    }
+
+    @Test
     fun `corrupt data loads as an empty snapshot instead of crashing`() {
         context.getSharedPreferences("match_history_v1", Context.MODE_PRIVATE)
             .edit().putString("history_v1", "{not json").commit()

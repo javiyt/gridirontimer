@@ -104,4 +104,18 @@
     <string name="try_missed">Missed</string>
     <string name="try_no_attempt">No try</string>
     <string name="timeout_back">Back</string>
+    <!-- Match summary (#87) -->
+    <string name="match_summary">Match</string>
+    <string name="match_summary_title">Match summary</string>
+    <string name="match_summary_back">Back</string>
+    <string name="match_summary_apply">Apply</string>
+    <string name="match_summary_timeouts">%1$s  %2$d/%3$d · %4$d total</string>
+    <string name="match_summary_period_flag">H%1$d</string>
+    <string name="match_summary_tag_pending">Pending</string>
+    <string name="match_summary_tag_voided">Voided</string>
+    <string name="match_summary_unassigned">Unassigned</string>
+    <string name="match_summary_void">Void</string>
+    <string name="match_summary_void_keep">Keep</string>
+    <string name="match_summary_void_touchdown">Void this touchdown and its linked try?</string>
+    <string name="match_summary_void_event">Void this entry?</string>
 </resources>

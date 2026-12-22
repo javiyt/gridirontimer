@@ -132,6 +132,19 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
         }
 
     /**
+     * Sets the team of any recorded event, keeping its other values, status and captured instant
+     * (#87). Used to move a linked try with its touchdown; reassigning replaces the stored team so
+     * the derived counts move exactly once.
+     */
+    fun setEventTeam(matchId: String, eventId: String, team: TimeoutTeam): Boolean =
+        mutate(matchId, eventId) {
+            it.copy(
+                revision = it.revision + 1,
+                values = it.values + (EVENT_VALUE_TEAM to team.settingValue),
+            )
+        }
+
+    /**
      * Confirms a touchdown draft for [team] wearing [jersey], keeping the original captured instant,
      * period and sequence. The jersey is stored as a string and 0 is a valid value (#85). Scoring is
      * derived from the confirmed event, so the six points are added exactly once.
