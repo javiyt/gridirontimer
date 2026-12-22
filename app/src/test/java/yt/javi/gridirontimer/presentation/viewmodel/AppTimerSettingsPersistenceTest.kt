@@ -64,4 +64,40 @@ class AppTimerSettingsPersistenceTest {
         AppTimerSettings.init(context)
         assertTrue(AppTimerSettings.isVibrationEnabled(AlertEvent.TWO_MINUTE))
     }
+
+    @Test
+    fun `preset and custom configuration survive a restart`() {
+        AppTimerSettings.init(context)
+        assertEquals(TimerPreset.GAME_CLOCK.id, AppTimerSettings.presetId)
+
+        AppTimerSettings.presetId = TimerPreset.CUSTOM.id
+        AppTimerSettings.customPrimaryIsGameClock = false
+        AppTimerSettings.customPrimaryDurationMs = 35_000L
+        AppTimerSettings.customSecondaryKind = SecondaryClockKind.GAME.id
+        AppTimerSettings.customSecondaryDurationMs = 480_000L
+        AppTimerSettings.customIsFlagGame = true
+        AppTimerSettings.save()
+
+        AppTimerSettings.init(context)
+        assertEquals(TimerPreset.CUSTOM, AppTimerSettings.activePreset)
+        val config = AppTimerSettings.customPresetConfig
+        assertFalse(config.primaryIsGameClock)
+        assertEquals(35_000L, config.primaryDurationMs)
+        assertEquals(SecondaryClockKind.GAME, config.secondary)
+        assertEquals(480_000L, config.secondaryDurationMs)
+        assertTrue(config.isFlagGame)
+
+        // Leave the store clean for other tests in this class.
+        context.getSharedPreferences("timer_settings_v1", Context.MODE_PRIVATE)
+            .edit()
+            .remove("presetId")
+            .remove("customPrimaryIsGame")
+            .remove("customPrimaryDurationMs")
+            .remove("customSecondaryKind")
+            .remove("customSecondaryDurationMs")
+            .remove("customIsFlagGame")
+            .apply()
+        AppTimerSettings.init(context)
+        assertEquals(TimerPreset.GAME_CLOCK, AppTimerSettings.activePreset)
+    }
 }

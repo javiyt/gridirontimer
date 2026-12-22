@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,8 @@ import androidx.wear.compose.material.Text
 import yt.javi.gridirontimer.R
 import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
+import yt.javi.gridirontimer.presentation.viewmodel.SecondaryClockKind
+import yt.javi.gridirontimer.presentation.viewmodel.TimerPreset
 import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
 
 @Composable
@@ -54,6 +57,13 @@ fun CustomTimerScreen(
     var blackAndWhite by remember { mutableStateOf(AppTimerSettings.blackAndWhite) }
     var alertVolume by remember { mutableIntStateOf(AppTimerSettings.alertVolumePercent) }
     var mutedAlerts by remember { mutableStateOf(AppTimerSettings.mutedAlertEvents) }
+    // Preset by officiating position and the CUSTOM preset configuration.
+    var presetId by remember { mutableStateOf(AppTimerSettings.presetId) }
+    var customPrimaryIsGame by remember { mutableStateOf(AppTimerSettings.customPrimaryIsGameClock) }
+    var customPrimaryMs by remember { mutableLongStateOf(AppTimerSettings.customPrimaryDurationMs) }
+    var secondaryKind by remember { mutableStateOf(SecondaryClockKind.fromId(AppTimerSettings.customSecondaryKind)) }
+    var customSecondaryMs by remember { mutableLongStateOf(AppTimerSettings.customSecondaryDurationMs) }
+    var customIsFlagGame by remember { mutableStateOf(AppTimerSettings.customIsFlagGame) }
     val context = LocalContext.current
 
     val bg = backgroundGradientBrush(Color(0xFF16243A))
@@ -76,6 +86,126 @@ fun CustomTimerScreen(
                 text = stringResource(R.string.settings),
                 style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.preset),
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
+            )
+            TimerPreset.entries.forEach { preset ->
+                val selected = preset.id == presetId
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(preset.labelRes),
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colors.onSurface)
+                    )
+                    Button(
+                        onClick = { presetId = preset.id },
+                        colors = if (selected) ButtonDefaults.primaryButtonColors() else ButtonDefaults.secondaryButtonColors()
+                    ) {
+                        Text(
+                            stringResource(if (selected) R.string.selected else R.string.select),
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+
+            if (presetId == TimerPreset.CUSTOM.id) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.custom_primary_clock),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = { customPrimaryIsGame = !customPrimaryIsGame },
+                    modifier = Modifier.width(132.dp).height(40.dp),
+                    colors = ButtonDefaults.secondaryButtonColors()
+                ) {
+                    Text(
+                        stringResource(if (customPrimaryIsGame) R.string.clock_game else R.string.clock_play),
+                        fontSize = 13.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingStepper(
+                    label = stringResource(if (customPrimaryIsGame) R.string.clock_game else R.string.clock_play),
+                    valueText = if (customPrimaryIsGame) "${customPrimaryMs / 60_000L} min" else "${customPrimaryMs / 1_000L} s",
+                    onDecrease = {
+                        val step = if (customPrimaryIsGame) 60_000L else 5_000L
+                        val min = if (customPrimaryIsGame) 60_000L else 5_000L
+                        customPrimaryMs = (customPrimaryMs - step).coerceAtLeast(min)
+                    },
+                    onIncrease = {
+                        val step = if (customPrimaryIsGame) 60_000L else 5_000L
+                        customPrimaryMs += step
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.custom_secondary_clock),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = {
+                        secondaryKind = when (secondaryKind) {
+                            SecondaryClockKind.NONE -> SecondaryClockKind.PLAY_25_40
+                            SecondaryClockKind.PLAY_25_40 -> SecondaryClockKind.PLAY_25_7
+                            SecondaryClockKind.PLAY_25_7 -> SecondaryClockKind.GAME
+                            SecondaryClockKind.GAME -> SecondaryClockKind.NONE
+                        }
+                    },
+                    modifier = Modifier.width(132.dp).height(40.dp),
+                    colors = ButtonDefaults.secondaryButtonColors()
+                ) {
+                    Text(
+                        text = stringResource(
+                            when (secondaryKind) {
+                                SecondaryClockKind.NONE -> R.string.secondary_none
+                                SecondaryClockKind.PLAY_25_40 -> R.string.secondary_25_40
+                                SecondaryClockKind.PLAY_25_7 -> R.string.secondary_25_7
+                                SecondaryClockKind.GAME -> R.string.clock_game
+                            }
+                        ),
+                        fontSize = 13.sp
+                    )
+                }
+                if (secondaryKind == SecondaryClockKind.GAME) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingStepper(
+                        label = stringResource(R.string.clock_game),
+                        valueText = "${customSecondaryMs / 60_000L} min",
+                        onDecrease = { customSecondaryMs = (customSecondaryMs - 60_000L).coerceAtLeast(60_000L) },
+                        onIncrease = { customSecondaryMs += 60_000L }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.custom_game_type),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = { customIsFlagGame = !customIsFlagGame },
+                    modifier = Modifier.width(132.dp).height(40.dp),
+                    colors = ButtonDefaults.secondaryButtonColors()
+                ) {
+                    Text(
+                        stringResource(if (customIsFlagGame) R.string.game_type_flag else R.string.game_type_tackle),
+                        fontSize = 13.sp
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
             SettingStepper(
@@ -204,6 +334,12 @@ fun CustomTimerScreen(
                     AppTimerSettings.blackAndWhite = blackAndWhite
                     AppTimerSettings.alertVolumePercent = alertVolume
                     AppTimerSettings.mutedAlertEvents = mutedAlerts
+                    AppTimerSettings.presetId = presetId
+                    AppTimerSettings.customPrimaryIsGameClock = customPrimaryIsGame
+                    AppTimerSettings.customPrimaryDurationMs = customPrimaryMs
+                    AppTimerSettings.customSecondaryKind = secondaryKind.id
+                    AppTimerSettings.customSecondaryDurationMs = customSecondaryMs
+                    AppTimerSettings.customIsFlagGame = customIsFlagGame
                     AppTimerSettings.save()
                     onSaveDisplay(alwaysOn)
                     navController.popBackStack()
