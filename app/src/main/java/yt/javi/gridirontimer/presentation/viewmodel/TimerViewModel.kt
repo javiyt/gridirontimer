@@ -68,6 +68,14 @@ open class TimerViewModel(
 
     fun resumeTimer() {
         if (state.value != TimerState.Paused) return
+        if (time.value == 0L) {
+            // A clock corrected down to zero ends the period on resume, like any other
+            // expiry: notify so the match can hand off to the next period.
+            setStopped(TimerState.Finished, 0)
+            onChange()
+            onFinish()
+            return
+        }
         runUntil(countdownScheduler.now() + time.value)
         onChange()
     }
