@@ -126,6 +126,7 @@ kover {
                     "yt.javi.gridirontimer.presentation.theme.*",
                     "yt.javi.gridirontimer.presentation.MainActivity",
                     "yt.javi.gridirontimer.presentation.sync.WearableMatchHistoryPublisher",
+                    "yt.javi.gridirontimer.presentation.sync.WearableSyncAckReceiver",
                     "yt.javi.gridirontimer.presentation.*$*"
                 )
             }

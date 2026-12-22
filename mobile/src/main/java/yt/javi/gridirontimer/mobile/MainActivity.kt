@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
             store = PhoneMatchHistoryStore(app),
             meta = PrefsSyncMetaStore(app),
             bridge = WearableHistoryBridge(app),
+            ack = WearableSyncAckBridge.create(app),
         )
         sync.start()
         setContent {

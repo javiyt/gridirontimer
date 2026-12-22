@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +44,7 @@ import yt.javi.gridirontimer.presentation.MainActivity.Screen
 import yt.javi.gridirontimer.presentation.Match
 import yt.javi.gridirontimer.presentation.theme.GridironTimerTheme
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
+import yt.javi.gridirontimer.presentation.viewmodel.MatchHistoryRepository
 import yt.javi.gridirontimer.presentation.viewmodel.TimerPreset
 import yt.javi.gridirontimer.presentation.viewmodel.TimerPresets
 
@@ -51,9 +53,12 @@ internal fun MainScreen(
     navController: NavController,
     match: Match? = null,
     onBegin: (Long, Boolean) -> Unit = { _, _ -> },
-    onEnd: () -> Unit = {}
+    onEnd: () -> Unit = {},
+    onResetHistory: () -> Unit = {},
+    evictionNotice: MatchHistoryRepository.HistoryEviction? = null,
 ) {
     var confirming by remember(match) { mutableStateOf(false) }
+    var confirmingReset by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
     val flagDurationMs = AppTimerSettings.flagGameDurationMs
     val tackleDurationMs = AppTimerSettings.tackleGameDurationMs
@@ -178,6 +183,46 @@ internal fun MainScreen(
                         Text(
                             text = stringResource(R.string.settings),
                             style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                    // Manual history reset (#103): only between matches, and only after a second
+                    // tap confirms. The repository refuses while a match is active or unfinished.
+                    if (match == null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                if (confirmingReset) {
+                                    confirmingReset = false
+                                    onResetHistory()
+                                } else {
+                                    confirmingReset = true
+                                }
+                            },
+                            modifier = Modifier
+                                .width(124.dp)
+                                .height(36.dp),
+                            colors = ButtonDefaults.secondaryButtonColors()
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (confirmingReset) R.string.reset_history_confirm
+                                    else R.string.reset_history
+                                ),
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
+                    evictionNotice?.let { eviction ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.history_eviction_notice,
+                                eviction.evictedMatchIds.size
+                            ),
+                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal),
+                            color = Color(0xFF9FB4D6),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp)
                         )
                     }
                 }

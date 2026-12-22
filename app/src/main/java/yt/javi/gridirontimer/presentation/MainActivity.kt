@@ -292,7 +292,9 @@ class MainActivity : ComponentActivity() {
                         sessions.begin(duration, flag)
                         ensureService()
                     },
-                    onEnd = sessions::end
+                    onEnd = sessions::end,
+                    onResetHistory = { sessions.history.resetHistory() },
+                    evictionNotice = sessions.history.eviction
                 )
             }
             composable(

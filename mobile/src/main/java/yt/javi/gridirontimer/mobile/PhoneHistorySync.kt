@@ -8,6 +8,7 @@ import yt.javi.gridirontimer.presentation.viewmodel.MatchHistoryJson
 import yt.javi.gridirontimer.presentation.viewmodel.MatchHistorySnapshot
 import yt.javi.gridirontimer.presentation.viewmodel.MatchHistoryStore
 import yt.javi.gridirontimer.presentation.viewmodel.MatchHistorySync
+import yt.javi.gridirontimer.presentation.viewmodel.MatchSyncAck
 
 /** What the phone screen shows: the stored copy, when it last synced, and whether sync is failing. */
 internal data class PhoneHistoryState(
@@ -27,6 +28,7 @@ internal class PhoneHistorySync(
     private val store: MatchHistoryStore,
     private val meta: SyncMetaStore,
     private val bridge: HistoryDataBridge,
+    private val ack: SyncAckBridge,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(PhoneHistoryState(store.load(), meta.lastSyncMs()))
@@ -55,5 +57,8 @@ internal class PhoneHistorySync(
         val syncedAt = now()
         meta.recordSync(syncedAt)
         _state.value = PhoneHistoryState(merged, syncedAt)
+        // Tell the watch exactly which matches were applied so it can reset them (#103). Sent only
+        // after a successful merge: a corrupt payload acks nothing and the watch keeps its copy.
+        runCatching { ack.send(MatchSyncAck.encode(incoming.matches.map { it.id })) }
     }
 }

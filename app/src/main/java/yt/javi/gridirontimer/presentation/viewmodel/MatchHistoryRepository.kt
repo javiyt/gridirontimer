@@ -6,7 +6,27 @@ package yt.javi.gridirontimer.presentation.viewmodel
  * natural completion and the companion never syncing. All mutations persist immediately on the user
  * action; the clock is never written per tick.
  */
-internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
+internal class MatchHistoryRepository(
+    private val store: MatchHistoryStore,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
+
+    companion object {
+        /**
+         * Generous day cap (#103): a full jornada of completed matches plus a little headroom. The
+         * cap only ever evicts completed matches, oldest first, on the next write; the active or
+         * unfinished match is never evicted mid-game.
+         */
+        const val MAX_COMPLETED_MATCHES = 12
+    }
+
+    /** The oldest completed matches removed to stay within the day cap (#103), surfaced to the UI. */
+    data class HistoryEviction(val evictedAtMs: Long, val evictedMatchIds: List<String>)
+
+    private var evictionNotice: HistoryEviction? = null
+
+    /** Set when the cap evicted completed matches; null while nothing was evicted. */
+    val eviction: HistoryEviction? get() = evictionNotice
 
     private val matches = mutableListOf<MatchRecord>()
     private val events = mutableListOf<MatchEvent>()
@@ -181,6 +201,55 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
         persist()
     }
 
+    /**
+     * Resets the matches the phone acknowledged after merging them (#103). Only completed matches
+     * are removed: an id that still marks an active or unfinished game is kept, and completed
+     * matches missing from [ids] (never synced) stay on the watch. Returns how many were removed.
+     */
+    fun removeSyncedMatches(ids: List<String>): Int {
+        val removable = matches
+            .filter { it.completed && ids.contains(it.id) }
+            .mapTo(mutableSetOf()) { it.id }
+        if (removable.isEmpty()) return 0
+        matches.removeAll { it.id in removable }
+        events.removeAll { it.matchId in removable }
+        removable.forEach { sequenceCounters.remove(it) }
+        persist()
+        return removable.size
+    }
+
+    /**
+     * Manual "reset match history" (#103): clears every stored match and event. Refused while a
+     * match is active or unfinished so a jornada in progress can never be wiped by accident; the
+     * UI only offers the action when no match is running and confirms before calling this.
+     */
+    fun resetHistory(): Boolean {
+        if (matches.any { !it.completed }) return false
+        matches.clear()
+        events.clear()
+        sequenceCounters.clear()
+        evictionNotice = null
+        persist()
+        return true
+    }
+
+    /**
+     * Enforces the day cap before every persist (#103): history saved before the cap existed loads
+     * intact and is trimmed on the next write. The oldest completed matches are evicted first, with
+     * their events, and the eviction is recorded so the watch can inform the official. The active
+     * or unfinished match is never touched.
+     */
+    private fun enforceCap() {
+        val completed = matches.filter { it.completed }.sortedBy { it.startedAtMs }
+        val excess = completed.size - MAX_COMPLETED_MATCHES
+        if (excess <= 0) return
+        val evictedIds = completed.take(excess).mapTo(mutableSetOf()) { it.id }
+        matches.removeAll { it.id in evictedIds }
+        events.removeAll { it.matchId in evictedIds }
+        evictedIds.forEach { sequenceCounters.remove(it) }
+        evictionNotice = HistoryEviction(nowMs(), evictedIds.toList())
+    }
+
     private fun mutate(
         matchId: String,
         eventId: String,
@@ -194,6 +263,7 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
     }
 
     private fun persist() {
+        enforceCap()
         store.save(MatchHistorySnapshot(matches.toList(), events.toList()))
         // Sync observers run last and never affect the mutation that already persisted (#88).
         changeListeners.toList().forEach { listener -> runCatching { listener() } }
