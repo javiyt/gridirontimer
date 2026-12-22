@@ -105,6 +105,61 @@ class MatchSessionsTest {
     }
 
     @Test
+    fun correctingAPausedClockToZeroArmsTheNextQuarterOnResume() {
+        val store = load()
+        store.begin(5_000, false) // Tackle: Q1..Q4, break after Q2.
+        val match = checkNotNull(store.current)
+        match.game.startTimer(match.duration)
+        scheduler.elapsed = 4_000
+        match.game.pauseTimer()
+        assertEquals(1_000L, match.game.time.value) // Q1 paused at 00:01.
+
+        // The correction screen takes the paused clock down to 00:00.
+        match.game.adjustTime(-1_000L)
+        assertEquals(0L, match.game.time.value)
+
+        // Resuming a zeroed clock ends the quarter and arms Q2, once, in place:
+        // no app restart is needed for the hand-off.
+        match.game.resumeTimer()
+        assertEquals(2, match.period.value)
+        assertEquals(TimerState.Idle, match.game.state.value)
+        assertEquals(5_000L, match.game.time.value)
+        assertFalse(match.complete)
+
+        // Reopening the app must not arm the quarter a second time.
+        val restored = checkNotNull(load().current)
+        assertEquals(2, restored.period.value)
+        assertEquals(TimerState.Idle, restored.game.state.value)
+        assertEquals(5_000L, restored.game.time.value)
+    }
+
+    @Test
+    fun undoingTheCorrectionRestoresThePausedClockAndResumesNormally() {
+        val store = load()
+        store.begin(5_000, false)
+        val match = checkNotNull(store.current)
+        match.game.startTimer(match.duration)
+        scheduler.elapsed = 4_000
+        match.game.pauseTimer()
+
+        match.game.adjustTime(-1_000L)
+        assertEquals(0L, match.game.time.value)
+
+        // Undo before resuming puts the clock back at 00:01, still paused.
+        match.game.undoLastAdjustment()
+        assertEquals(TimerState.Paused, match.game.state.value)
+        assertEquals(1_000L, match.game.time.value)
+
+        // Resuming from 00:01 runs the last second and rolls into Q2 like any expiry.
+        match.game.resumeTimer()
+        assertEquals(TimerState.Running, match.game.state.value)
+        scheduler.latest().finish()
+        assertEquals(2, match.period.value)
+        assertEquals(TimerState.Idle, match.game.state.value)
+        assertEquals(5_000L, match.game.time.value)
+    }
+
+    @Test
     fun matchCompletesOnlyAfterFinalHalfFollowingHalftime() {
         val store = load()
         store.begin(5_000, true)
