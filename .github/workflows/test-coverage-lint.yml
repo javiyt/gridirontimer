@@ -32,6 +32,8 @@ jobs:
           filters: |
             android:
               - "app/**"
+              - "shared/**"
+              - "mobile/**"
               - "build.gradle.kts"
               - "settings.gradle.kts"
               - "gradle.properties"

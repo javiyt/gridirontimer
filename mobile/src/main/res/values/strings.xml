@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gridiron Timer</string>
+    <string name="match_history_title">Match history</string>
+    <string name="no_matches_synced">No matches synced yet. Play a game on the watch and open this app once the phone is back in range.</string>
+    <string name="sync_never">Never synced</string>
+    <string name="sync_last">Last sync: %1$s</string>
+    <string name="sync_failed">Sync failed — pull to retry</string>
+    <string name="sync_retry">Retry</string>
+    <string name="match_active">Active</string>
+    <string name="match_archived">Archived</string>
+    <string name="mode_flag">Flag</string>
+    <string name="mode_tackle">Tackle</string>
+    <string name="team_home">Home</string>
+    <string name="team_away">Away</string>
+    <string name="score_line">%1$s %2$d – %3$d %4$s</string>
+    <string name="timeouts_line">Timeouts %1$d – %2$d</string>
+    <string name="pending_note">%1$d pending, not counted</string>
+</resources>

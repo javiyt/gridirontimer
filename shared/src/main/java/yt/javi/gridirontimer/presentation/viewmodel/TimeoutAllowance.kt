@@ -5,7 +5,7 @@ package yt.javi.gridirontimer.presentation.viewmodel
  * allowance at the start of each half and use it independently, and unused timeouts never carry over
  * (see #84).
  */
-internal enum class TimeoutTeam {
+enum class TimeoutTeam {
     HOME,
     AWAY;
 
@@ -20,14 +20,14 @@ internal enum class TimeoutTeam {
 }
 
 /** Key under which a timeout event stores its assigned team. */
-internal const val EVENT_VALUE_TEAM = "team"
+const val EVENT_VALUE_TEAM = "team"
 
 /**
  * Maps a game period to the half whose timeout allowance it consumes. Tackle combines Q1+Q2 into the
  * first half and Q3+Q4 into the second; flag counts H1 and H2 separately. Each half starts with the
  * full allowance because unused timeouts do not carry over.
  */
-internal object TimeoutRules {
+object TimeoutRules {
     /** 1-based half index for a period under the given mode. */
     fun halfFor(period: Int, mode: MatchMode): Int = when (mode) {
         MatchMode.FLAG -> period.coerceIn(1, 2)
@@ -45,7 +45,7 @@ internal object TimeoutRules {
  * Timeouts used and remaining for one team in one half. [remaining] never drops below zero, so an
  * officially confirmed over-allowance charge raises [used] above [allowance] without going negative.
  */
-internal data class TimeoutUsage(val allowance: Int, val used: Int) {
+data class TimeoutUsage(val allowance: Int, val used: Int) {
     val remaining: Int get() = (allowance - used).coerceAtLeast(0)
     val exhausted: Boolean get() = remaining <= 0
 }
@@ -55,7 +55,7 @@ internal data class TimeoutUsage(val allowance: Int, val used: Int) {
  * computed from the event store rather than kept as separate counters, so reassigning, voiding or
  * correcting a timeout moves the counts exactly once for the half it was originally captured in.
  */
-internal object TimeoutCounts {
+object TimeoutCounts {
     /** Usage for [team] in [half] given the match [allowance] and its recorded events. */
     fun usageFor(
         team: TimeoutTeam,

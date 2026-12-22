@@ -125,6 +125,7 @@ kover {
                     "yt.javi.gridirontimer.presentation.views.*",
                     "yt.javi.gridirontimer.presentation.theme.*",
                     "yt.javi.gridirontimer.presentation.MainActivity",
+                    "yt.javi.gridirontimer.presentation.sync.WearableMatchHistoryPublisher",
                     "yt.javi.gridirontimer.presentation.*$*"
                 )
             }
@@ -138,6 +139,9 @@ kover {
 }
 
 dependencies {
+
+    // Shared match-history contract, totals logic and sync reconciliation (#88).
+    implementation(project(":shared"))
 
     implementation(libs.play.services.wearable)
     implementation(platform(libs.compose.bom))
@@ -157,6 +161,8 @@ dependencies {
     implementation(libs.wear.ongoing)
 
     testImplementation(libs.junit4)
+    // Real org.json for JVM unit tests; the android.jar stub would NPE outside Robolectric.
+    testImplementation(libs.json)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
 

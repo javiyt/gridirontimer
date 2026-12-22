@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import yt.javi.gridirontimer.presentation.sync.MatchHistoryPublisher
+import yt.javi.gridirontimer.presentation.sync.WearableMatchHistoryPublisher
 import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.AndroidCountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
@@ -187,6 +189,10 @@ internal class MatchSessions(
 
     val idle get() = current == null && !editingSettings
 
+    /** Publishes every persisted history change to the paired phone (#88). Fire-and-forget. */
+    private val historyPublisher: MatchHistoryPublisher =
+        WearableMatchHistoryPublisher.create(app, history)
+
     init {
         if (prefs.contains("duration")) {
             val config = AppTimerSettings.asTimerConfig().copy(
@@ -211,6 +217,7 @@ internal class MatchSessions(
             currentMatchId = resolveMatchId()
             attach(match)
         }
+        historyPublisher.start()
     }
 
     /**

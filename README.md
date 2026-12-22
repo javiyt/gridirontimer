@@ -16,6 +16,7 @@ GridironTimer is a specialized smartwatch app designed to simplify and streamlin
   - [Controls & Buttons](#controls--buttons)
   - [Smart Battery Management](#smart-battery-management)
 - [Installation on Wear OS Device](#installation-on-wear-os-device)
+- [Watch + Phone Pairing (Match History Sync)](#watch--phone-pairing-match-history-sync)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -231,6 +232,53 @@ adb shell am start -n com.gridirontimer/.MainActivity
 If you prefer to skip the build step, you can download pre-built APKs from:
 
 - GitHub Releases (if available): <https://github.com/javiyt/gridirontimer/releases>
+
+## Watch + Phone Pairing (Match History Sync)
+
+The watch app is fully standalone (`com.google.android.wearable.standalone=true`): every match,
+correction and archived game works on the watch alone, with the phone app never installed. The
+optional phone companion (`:mobile`) mirrors the match history read-only over the Wear OS Data
+Layer, so an official who leaves the phone in the locker room still gets the complete game on the
+phone once it is back in range — including games played entirely offline.
+
+### Module layout
+
+| Module    | App              | Role                                                              |
+|-----------|------------------|-------------------------------------------------------------------|
+| `:app`    | Wear OS watch    | Owns the records, runs the clocks, publishes durable data items.  |
+| `:mobile` | Android phone    | Optional read-only mirror; never writes watch records.            |
+| `:shared` | (library)        | Versioned match data contract, totals logic and sync reconciliation. |
+
+### Installing compatible builds
+
+Both apps share the application ID `yt.javi.gridirontimer` — the Data Layer pairs them by
+package, so this must never change on one side only.
+
+1. Build both APKs: `./gradlew :app:assembleDebug :mobile:assembleDebug`.
+2. **Signing:** paired builds must be signed with the same certificate. Debug builds made on the
+   same machine share the debug keystore and pair out of the box. For releases (or watch and phone
+   built on different machines), sign both with one release keystore — Gradle signing configs in
+   both module `build.gradle.kts` files.
+3. Install the watch APK on the watch and the phone APK on the phone (they are different device
+   types, so the shared application ID is fine).
+
+### Testing a paired watch and phone
+
+1. **Standalone first:** with the phone app not installed, play and archive matches on the watch;
+   the watch-side match history tests and the game itself must be unaffected.
+2. **Late install:** install the phone companion afterwards; on first connection it imports the
+   retained games automatically (durable data items are redelivered) without the watch reopening
+   anything.
+3. **Offline game:** disable the phone (or leave it out of range) and disable watch network access
+   before kickoff. Finish and archive the match, close the timer, reconnect in the locker room —
+   the phone receives the complete history once, with original timestamps, corrections, score and
+   timeout counts.
+4. **Resilience:** simulate a connection lost mid-game and a sync that never returns. Clock
+   controls, alerts, event capture, local review and finalization stay instant on the watch; after
+   reconnection the phone converges with no duplicates (events merge by stable id and revision, so
+   replayed older updates, corrections and voids always resolve to the latest state).
+5. **Retry path:** the phone screen shows the last successful sync time and a Retry button that
+   re-attaches to the Data Layer; a sync failure never interrupts timing or deletes local history.
 
 ### Troubleshooting
 
