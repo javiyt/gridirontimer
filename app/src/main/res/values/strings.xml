@@ -98,5 +98,10 @@
     <string name="touchdown">TD</string>
     <string name="touchdown_jersey">Jersey %1$d</string>
     <string name="touchdown_confirm">Confirm</string>
+    <string name="try_for_team">Try for %1$s</string>
+    <string name="try_one">+1</string>
+    <string name="try_two">+2</string>
+    <string name="try_missed">Missed</string>
+    <string name="try_no_attempt">No try</string>
     <string name="timeout_back">Back</string>
 </resources>

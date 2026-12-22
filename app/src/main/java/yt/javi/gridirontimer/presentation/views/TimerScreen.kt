@@ -52,7 +52,9 @@ import yt.javi.gridirontimer.presentation.viewmodel.PresetLayout
 import yt.javi.gridirontimer.presentation.viewmodel.SecondaryClockKind
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfigs
+import yt.javi.gridirontimer.presentation.viewmodel.EVENT_VALUE_TEAM
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutController
+import yt.javi.gridirontimer.presentation.viewmodel.TryOutcome
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutTeam
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutUsage
 import yt.javi.gridirontimer.presentation.viewmodel.TouchdownController
@@ -273,6 +275,14 @@ internal fun TimerScreen(
                         // A touchdown draft is open: keep the game clock visible while the official
                         // enters the team and jersey (#85).
                         TouchdownEntryScreen(
+                            controller = touchdownController,
+                            gameClockRemaining = if (gameClockState == TimerState.Idle) duration else gameClockRemaining,
+                            periodLabel = periodLabel
+                        )
+                    } else if (!isAmbientMode && touchdownController != null && touchdownController.pendingTryTarget() != null) {
+                        // A touchdown is confirmed and its try is still to be recorded: the try
+                        // outcomes replace the TD control while the game clock stays visible (#86).
+                        TryEntryScreen(
                             controller = touchdownController,
                             gameClockRemaining = if (gameClockState == TimerState.Idle) duration else gameClockRemaining,
                             periodLabel = periodLabel
@@ -997,6 +1007,86 @@ private fun TouchdownEntryScreen(
             colors = ButtonDefaults.secondaryButtonColors()
         ) {
             Text(text = stringResource(R.string.timeout_cancel), fontSize = 13.sp)
+        }
+    }
+}
+
+/**
+ * Linked try outcomes shown while a confirmed touchdown awaits its try (#86). The game clock stays
+ * visible at the top while the official taps one outcome for the scoring team: +1, +2, Missed or
+ * No try. The tapped outcome captures the game clock and period at that instant, links the event to
+ * the touchdown and resolves the sequence; the TD control returns afterwards. The try never moves
+ * the clock and never inherits the touchdown scorer.
+ */
+@Composable
+private fun TryEntryScreen(
+    controller: TouchdownController,
+    gameClockRemaining: Long,
+    periodLabel: String,
+) {
+    val target = controller.pendingTryTarget() ?: return
+    val team = TimeoutTeam.fromValue(target.values[EVENT_VALUE_TEAM])
+    val teamLabel = when (team) {
+        TimeoutTeam.HOME -> stringResource(R.string.timeout_home)
+        TimeoutTeam.AWAY -> stringResource(R.string.timeout_away)
+        null -> ""
+    }
+
+    // The game clock stays visible while the outcome is tapped.
+    Text(
+        text = "$periodLabel  ${TimerUtils.formatTime(gameClockRemaining)}",
+        style = TextStyle(
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colors.onSurface,
+            textAlign = TextAlign.Center
+        )
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    // The try belongs to the team that scored; no scorer is asked for.
+    Text(
+        text = stringResource(R.string.try_for_team, teamLabel),
+        style = TextStyle(
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colors.onSurface,
+            textAlign = TextAlign.Center
+        )
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.Center) {
+        Button(
+            onClick = { controller.recordTry(TryOutcome.ONE) },
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.primaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.try_one), fontSize = 13.sp)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Button(
+            onClick = { controller.recordTry(TryOutcome.TWO) },
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.primaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.try_two), fontSize = 13.sp)
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.Center) {
+        Button(
+            onClick = { controller.recordTry(TryOutcome.MISS) },
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.try_missed), fontSize = 13.sp)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Button(
+            onClick = { controller.recordTry(TryOutcome.NONE) },
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.secondaryButtonColors()
+        ) {
+            Text(text = stringResource(R.string.try_no_attempt), fontSize = 13.sp)
         }
     }
 }
