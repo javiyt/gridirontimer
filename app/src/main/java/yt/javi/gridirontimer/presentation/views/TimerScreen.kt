@@ -2,6 +2,7 @@ package yt.javi.gridirontimer.presentation.views
 
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -27,11 +28,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -115,6 +118,7 @@ internal fun TimerScreen(
     stemHandlerCallbacks: StemHandlerCallbacks = StemHandlerCallbacks(),
     onStartHalftime: () -> Unit = {},
     onSkipHalftime: () -> Unit = {},
+    onOpenMatchSummary: (() -> Unit)? = null,
     layout: PresetLayout = AppTimerSettings.currentLayout(),
 ) {
     val gameClockState by viewModels.gameClockViewModel.state.collectAsState()
@@ -369,8 +373,32 @@ internal fun TimerScreen(
                 }
             }
             if (!isAmbientMode) {
-                // Discreet battery readout; hidden in ambient mode to keep it minimal.
-                BatteryIndicator(modifier = Modifier.align(Alignment.TopCenter))
+                // Discreet battery readout plus the compact match-summary entry (#87). Kept at the
+                // top level so every preset layout (#80) keeps the primary controls reachable and
+                // the summary stays accessible; hidden in ambient mode to keep it minimal.
+                Row(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BatteryIndicator()
+                    if (onOpenMatchSummary != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.match_summary),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colors.surface, RoundedCornerShape(50))
+                                .clickable(onClick = onOpenMatchSummary)
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                            style = TextStyle(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colors.primary
+                            )
+                        )
+                    }
+                }
             }
         }
     }
@@ -1092,7 +1120,7 @@ private fun TryEntryScreen(
 }
 
 @Composable
-private fun TeamToggleButton(
+internal fun TeamToggleButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
