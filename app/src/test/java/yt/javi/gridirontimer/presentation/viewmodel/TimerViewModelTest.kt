@@ -92,4 +92,89 @@ class TimerViewModelTest {
 
         assertTrue(scheduler.latest().canceled)
     }
+
+    @Test
+    fun `adjustTime changes a paused clock and keeps it paused`() {
+        val scheduler = FakeCountdownScheduler()
+        val viewModel = TimerViewModel(scheduler)
+        viewModel.startTimer(5_000L)
+        scheduler.latest().emitTick(4_000L)
+        scheduler.elapsed = 1_000L
+        viewModel.pauseTimer()
+
+        var changes = 0
+        viewModel.onChange = { changes++ }
+
+        viewModel.adjustTime(10_000L)
+        assertEquals(TimerState.Paused, viewModel.state.value)
+        assertEquals(14_000L, viewModel.time.value)
+        assertEquals(1, changes)
+
+        // Resuming uses the corrected remaining time.
+        viewModel.resumeTimer()
+        assertEquals(14_000L, scheduler.latest().remainingMs)
+    }
+
+    @Test
+    fun `adjustTime clamps at zero and ignores running or finished clocks`() {
+        val scheduler = FakeCountdownScheduler()
+        val viewModel = TimerViewModel(scheduler)
+        viewModel.startTimer(5_000L)
+        scheduler.latest().emitTick(4_000L)
+        scheduler.elapsed = 1_000L
+        viewModel.pauseTimer()
+
+        viewModel.adjustTime(-60_000L)
+        assertEquals(0L, viewModel.time.value)
+
+        viewModel.startTimer(3_000L)
+        viewModel.adjustTime(10_000L)
+        assertEquals(3_000L, viewModel.time.value)
+        assertTrue(viewModel.state.value is TimerState.Running)
+
+        scheduler.latest().finish()
+        viewModel.adjustTime(10_000L)
+        assertEquals(0L, viewModel.time.value)
+        assertTrue(viewModel.state.value is TimerState.Finished)
+    }
+
+    @Test
+    fun `undoLastAdjustment reverts the last change once and is a no-op when empty`() {
+        val scheduler = FakeCountdownScheduler()
+        val viewModel = TimerViewModel(scheduler)
+        viewModel.startTimer(5_000L)
+        scheduler.latest().emitTick(4_000L)
+        scheduler.elapsed = 1_000L
+        viewModel.pauseTimer()
+
+        viewModel.undoLastAdjustment()
+        assertEquals(4_000L, viewModel.time.value)
+
+        viewModel.adjustTime(10_000L)
+        viewModel.adjustTime(1_000L)
+        assertEquals(15_000L, viewModel.time.value)
+
+        viewModel.undoLastAdjustment()
+        assertEquals(14_000L, viewModel.time.value)
+        viewModel.undoLastAdjustment()
+        assertEquals(4_000L, viewModel.time.value)
+        viewModel.undoLastAdjustment()
+        assertEquals(4_000L, viewModel.time.value)
+    }
+
+    @Test
+    fun `reset clears the undo stack`() {
+        val scheduler = FakeCountdownScheduler()
+        val viewModel = TimerViewModel(scheduler)
+        viewModel.startTimer(5_000L)
+        scheduler.latest().emitTick(4_000L)
+        scheduler.elapsed = 1_000L
+        viewModel.pauseTimer()
+        viewModel.adjustTime(10_000L)
+
+        viewModel.reset(5_000L)
+        assertEquals(5_000L, viewModel.time.value)
+        viewModel.undoLastAdjustment()
+        assertEquals(5_000L, viewModel.time.value)
+    }
 }

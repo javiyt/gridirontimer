@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private var onStemPrimaryDoublePressed: (() -> Unit)? = null
     private var onStemPrimaryTriplePressed: (() -> Unit)? = null
     private var onStemPrimaryLongPressed: (() -> Unit)? = null
+    private var onRotaryScroll: ((Float) -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastStemPrimaryPressAt = 0L
     private var stemPressCount = 0
@@ -232,6 +234,23 @@ class MainActivity : ComponentActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
+    /**
+     * Rotary crown / bezel events arrive as generic motion events with a scroll axis.
+     * Forward the sign of the delta so screens can react one notch at a time.
+     */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_SCROLL) {
+            val delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                .takeIf { it != 0f }
+                ?: event.getAxisValue(MotionEvent.AXIS_SCROLL)
+            if (delta != 0f) {
+                onRotaryScroll?.invoke(delta)
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(releaseDisplay)
         pendingSinglePress?.let { mainHandler.removeCallbacks(it) }
@@ -292,7 +311,8 @@ class MainActivity : ComponentActivity() {
                         onPrimaryChange = { handler -> onStemPrimaryPressed = handler },
                         onPrimaryDoubleChange = { handler -> onStemPrimaryDoublePressed = handler },
                         onPrimaryTripleChange = { handler -> onStemPrimaryTriplePressed = handler },
-                        onPrimaryLongChange = { handler -> onStemPrimaryLongPressed = handler }
+                        onPrimaryLongChange = { handler -> onStemPrimaryLongPressed = handler },
+                        onRotaryChange = { handler -> onRotaryScroll = handler }
                     )
                 )
             }

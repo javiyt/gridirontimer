@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -74,6 +78,8 @@ data class StemHandlerCallbacks(
     val onPrimaryDoubleChange: (((() -> Unit)?) -> Unit)? = null,
     val onPrimaryTripleChange: (((() -> Unit)?) -> Unit)? = null,
     val onPrimaryLongChange: (((() -> Unit)?) -> Unit)? = null,
+    // Rotary crown / bezel scroll deltas, delivered when the device emits them.
+    val onRotaryChange: (((Float) -> Unit)?) -> Unit = {},
 )
 
 data class GameAndPlayClockScreenCallbacks(
@@ -111,6 +117,12 @@ fun TimerScreen(
     val halftimeState by viewModels.halftimeViewModel.state.collectAsState()
     val halftimeRemaining by viewModels.halftimeViewModel.time.collectAsState()
     val period by viewModels.period.collectAsState()
+
+    // Manual clock correction screen, opened by a long press on a paused game clock.
+    var showCorrection by remember { mutableStateOf(false) }
+    LaunchedEffect(gameClockState) {
+        if (showCorrection && gameClockState != TimerState.Paused) showCorrection = false
+    }
 
     val inHalftime = halftimeState is TimerState.Running || halftimeState is TimerState.Paused
     // The period before the break is over but the break clock has not started: the official
@@ -192,6 +204,16 @@ fun TimerScreen(
         stemHandlerCallbacks.onPrimaryLongChange?.invoke { stemPrimaryLongAction() }
         onDispose { stemHandlerCallbacks.onPrimaryLongChange?.invoke(null) }
     }
+    val rotaryScrollAction by rememberUpdatedState(newValue = { delta: Float ->
+        // One notch = one second while the correction screen is open.
+        if (showCorrection) {
+            viewModels.gameClockViewModel.adjustTime(if (delta > 0) 1_000L else -1_000L)
+        }
+    })
+    DisposableEffect(stemHandlerCallbacks.onRotaryChange) {
+        stemHandlerCallbacks.onRotaryChange { delta -> rotaryScrollAction(delta) }
+        onDispose { stemHandlerCallbacks.onRotaryChange(null) }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -213,7 +235,13 @@ fun TimerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                if (timeoutState !in listOf(TimerState.Running, TimerState.Paused)) {
+                if (showCorrection && !isAmbientMode) {
+                    ClockCorrectionScreen(
+                        gameClockViewModel = viewModels.gameClockViewModel,
+                        periodLabel = periodLabel,
+                        onDone = { showCorrection = false }
+                    )
+                } else if (timeoutState !in listOf(TimerState.Running, TimerState.Paused)) {
                     if (halftimePending) {
                         HalftimePendingScreen(
                             isAmbientMode = isAmbientMode,
@@ -244,7 +272,14 @@ fun TimerScreen(
                             periodLabel = periodLabel,
                             inHalftime = inHalftime,
                             isAmbientMode = isAmbientMode,
-                            onSkipHalftime = onSkipHalftime
+                            onSkipHalftime = onSkipHalftime,
+                            onPausedClockLongPress = {
+                                // During the break the big clock is the halftime clock: keep the
+                                // long-press pause/resume behaviour. Otherwise a long press on a
+                                // paused game clock opens the manual correction screen.
+                                if (inHalftime) viewModels.halftimeViewModel.resumeTimer()
+                                else showCorrection = true
+                            }
                         )
                     }
                 } else {
@@ -273,7 +308,8 @@ private fun GameAndPlayClockScreen(
     periodLabel: String,
     inHalftime: Boolean,
     isAmbientMode: Boolean = false,
-    onSkipHalftime: () -> Unit = {}
+    onSkipHalftime: () -> Unit = {},
+    onPausedClockLongPress: () -> Unit = {}
 ) {
     GameClockDisplay(
         gameClockRemaining = state.gameClockRemaining,
@@ -281,7 +317,8 @@ private fun GameAndPlayClockScreen(
         gameClockViewModel = state.gameClockViewModel,
         gameClockDuration = gameClockDuration,
         periodLabel = periodLabel,
-        isAmbientMode = isAmbientMode
+        isAmbientMode = isAmbientMode,
+        onPausedLongPress = onPausedClockLongPress
     )
     // Halftime is a break: no play clock or timeout controls.
     if (!isAmbientMode && !inHalftime) {
@@ -368,6 +405,82 @@ private fun HalftimePendingScreen(
     }
 }
 
+/**
+ * Manual correction of a stopped game clock, opened by a long press on the paused clock.
+ * Offers +/-1s, +/-10s, +/-1min steps, rotary crown support (one notch = one second) and
+ * undo of the last change. Resuming the clock stays on the crown/stem button.
+ */
+@Composable
+private fun ClockCorrectionScreen(
+    gameClockViewModel: TimerViewModel,
+    periodLabel: String,
+    onDone: () -> Unit
+) {
+    val remaining by gameClockViewModel.time.collectAsState()
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = periodLabel,
+            style = TextStyle(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colors.secondary,
+                letterSpacing = 0.8.sp
+            )
+        )
+        Text(
+            text = TimerUtils.formatTime(remaining),
+            style = TextStyle(
+                fontSize = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colors.onBackground,
+                letterSpacing = 0.6.sp
+            )
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CorrectionButton("-1m") { gameClockViewModel.adjustTime(-60_000L) }
+                CorrectionButton("-10s") { gameClockViewModel.adjustTime(-10_000L) }
+                CorrectionButton("-1s") { gameClockViewModel.adjustTime(-1_000L) }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CorrectionButton("+1s") { gameClockViewModel.adjustTime(1_000L) }
+                CorrectionButton("+10s") { gameClockViewModel.adjustTime(10_000L) }
+                CorrectionButton("+1m") { gameClockViewModel.adjustTime(60_000L) }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { gameClockViewModel.undoLastAdjustment() },
+                    modifier = Modifier.width(64.dp),
+                    colors = ButtonDefaults.secondaryButtonColors()
+                ) {
+                    Text(stringResource(R.string.correction_undo), style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                }
+                Button(
+                    onClick = onDone,
+                    modifier = Modifier.width(64.dp),
+                    colors = ButtonDefaults.primaryButtonColors()
+                ) {
+                    Text(stringResource(R.string.correction_done), style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CorrectionButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.width(48.dp),
+        colors = ButtonDefaults.secondaryButtonColors()
+    ) {
+        Text(label, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+    }
+}
+
 @Composable
 private fun GameClockDisplay(
     gameClockRemaining: Long,
@@ -375,7 +488,8 @@ private fun GameClockDisplay(
     gameClockViewModel: TimerViewModel,
     gameClockDuration: Long = 0L,
     periodLabel: String,
-    isAmbientMode: Boolean = false
+    isAmbientMode: Boolean = false,
+    onPausedLongPress: () -> Unit = {}
 ) {
     val gameClockProgress by animateFloatAsState(
         targetValue = if (gameClockState is TimerState.Running) 1f else 0f,
@@ -414,7 +528,7 @@ private fun GameClockDisplay(
                         onLongPress = {
                             when (gameClockState) {
                                 is TimerState.Running -> gameClockViewModel.pauseTimer()
-                                is TimerState.Paused -> gameClockViewModel.resumeTimer()
+                                is TimerState.Paused -> onPausedLongPress()
                                 is TimerState.Idle -> if (gameClockDuration > 0L) gameClockViewModel.startTimer(gameClockDuration)
                                 else -> {}
                             }
