@@ -6,7 +6,7 @@ package yt.javi.gridirontimer.presentation.viewmodel
  * snapshot, and points are derived from the event store so a touchdown is only ever counted once
  * and a try only ever resolves once.
  */
-internal object TouchdownRules {
+object TouchdownRules {
     /** Points awarded for a confirmed touchdown. */
     const val TOUCHDOWN_POINTS = 6
 

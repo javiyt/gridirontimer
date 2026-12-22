@@ -6,7 +6,7 @@ package yt.javi.gridirontimer.presentation.viewmodel
  * A miss stays visible in the history with zero points; [NONE] closes the scoring sequence without
  * an attempt and is never counted as a miss.
  */
-internal enum class TryOutcome(val settingValue: String, val points: Int) {
+enum class TryOutcome(val settingValue: String, val points: Int) {
     ONE("one", 1),
     TWO("two", 2),
     MISS("miss", 0),
@@ -19,4 +19,4 @@ internal enum class TryOutcome(val settingValue: String, val points: Int) {
 }
 
 /** Key under which a TRY event stores its [TryOutcome]. */
-internal const val EVENT_VALUE_TRY_OUTCOME = "tryOutcome"
+const val EVENT_VALUE_TRY_OUTCOME = "tryOutcome"

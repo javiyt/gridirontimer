@@ -12,6 +12,19 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
     private val events = mutableListOf<MatchEvent>()
     private val sequenceCounters = mutableMapOf<String, Int>()
 
+    /**
+     * Notified after every persisted mutation so the watch-side sync publisher (#88) can publish a
+     * fresh snapshot. Listeners never block or break a mutation: a failing listener is skipped.
+     */
+    private val changeListeners = mutableListOf<() -> Unit>()
+
+    fun addChangeListener(listener: () -> Unit) {
+        changeListeners += listener
+    }
+
+    /** The full durable history as one snapshot, in publication order for sync. */
+    fun snapshot(): MatchHistorySnapshot = MatchHistorySnapshot(matches.toList(), events.toList())
+
     init {
         val snapshot = store.load()
         matches.addAll(snapshot.matches)
@@ -182,5 +195,7 @@ internal class MatchHistoryRepository(private val store: MatchHistoryStore) {
 
     private fun persist() {
         store.save(MatchHistorySnapshot(matches.toList(), events.toList()))
+        // Sync observers run last and never affect the mutation that already persisted (#88).
+        changeListeners.toList().forEach { listener -> runCatching { listener() } }
     }
 }
