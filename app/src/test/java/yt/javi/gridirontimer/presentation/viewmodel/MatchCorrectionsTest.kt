@@ -340,6 +340,40 @@ class MatchCorrectionsTest {
     }
 
     @Test
+    fun `corrections reject unknown ids, wrong kinds and voided records`() {
+        val f = fixture()
+        val (td, tryEvent) = f.scoreTouchdownWithTry()
+
+        // Unknown ids are rejected everywhere.
+        assertFalse(f.touchdowns.updateTouchdown("nope", TimeoutTeam.HOME, 8))
+        assertFalse(f.touchdowns.updateTryOutcome("nope", TryOutcome.TWO))
+        assertFalse(f.touchdowns.voidTouchdown("nope"))
+        assertFalse(f.touchdowns.voidTry("nope"))
+        assertFalse(f.timeouts.reassign("nope", TimeoutTeam.AWAY))
+        assertFalse(f.timeouts.voidRecorded("nope"))
+
+        // A correction only applies to its own kind of event.
+        assertFalse(f.touchdowns.updateTouchdown(tryEvent.id, TimeoutTeam.HOME, 8))
+        assertFalse(f.touchdowns.updateTryOutcome(td.id, TryOutcome.TWO))
+        assertFalse(f.touchdowns.voidTouchdown(tryEvent.id))
+        assertFalse(f.touchdowns.voidTry(td.id))
+        val timeout = f.timeouts.startTimeout(60_000L)
+        assertTrue(f.timeouts.assign(TimeoutTeam.HOME))
+        assertFalse(f.timeouts.reassign(td.id, TimeoutTeam.AWAY))
+        assertFalse(f.timeouts.voidRecorded(td.id))
+
+        // Voided records stay voided: nothing resurrects them.
+        assertTrue(f.touchdowns.voidTry(tryEvent.id))
+        assertFalse(f.touchdowns.updateTryOutcome(tryEvent.id, TryOutcome.TWO))
+        assertFalse(f.touchdowns.voidTry(tryEvent.id))
+        assertTrue(f.touchdowns.voidTouchdown(td.id))
+        assertFalse(f.touchdowns.updateTouchdown(td.id, TimeoutTeam.AWAY, 8))
+        assertTrue(f.timeouts.voidRecorded(timeout.id))
+        assertFalse(f.timeouts.reassign(timeout.id, TimeoutTeam.AWAY))
+        assertFalse(f.timeouts.voidRecorded(timeout.id))
+    }
+
+    @Test
     fun `corrections never replay clock actions and leave the clock state untouched`() {
         // Flag above the two-minute window: the touchdown sequence keeps the clock running.
         val f = fixture(mode = MatchMode.FLAG, gameDurationMs = 600_000L)
