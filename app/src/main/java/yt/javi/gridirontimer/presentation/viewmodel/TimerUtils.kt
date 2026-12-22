@@ -27,7 +27,7 @@ object TimerUtils {
         return String.format(Locale.current.platformLocale, "%02d", seconds)
     }
 
-    fun vibrate(context: Context, pulses: Int = 1) {
+    fun vibrate(context: Context, pulses: Int = 1, pulseMs: Long = 220L) {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (context.getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
@@ -36,13 +36,13 @@ object TimerUtils {
         }
 
         if (pulses <= 1) {
-            vibrator.timerAlert(VibrationEffect.createOneShot(250, DEFAULT_AMPLITUDE))
+            vibrator.timerAlert(VibrationEffect.createOneShot(pulseMs, DEFAULT_AMPLITUDE))
             return
         }
 
         val timings = mutableListOf(0L)
         repeat(pulses) { index ->
-            timings.add(220L)
+            timings.add(pulseMs)
             if (index < pulses - 1) {
                 timings.add(120L)
             }
@@ -86,9 +86,11 @@ object TimerUtils {
         }
     }
 
-    /** Vibrates and plays an audible beep for a match alert, so it is noticed while running. */
-    fun alert(context: Context, pulses: Int = 1) {
-        vibrate(context, pulses)
+    /** Vibrates with the event's pattern (unless muted in Settings) and plays an audible beep. */
+    fun alert(context: Context, event: AlertEvent) {
+        if (AppTimerSettings.isVibrationEnabled(event)) {
+            vibrate(context, event.pulses, event.pulseMs)
+        }
         playSound(context)
     }
 
