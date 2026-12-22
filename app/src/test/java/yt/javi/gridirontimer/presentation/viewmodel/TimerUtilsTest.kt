@@ -86,7 +86,17 @@ class TimerUtilsTest {
     @Test
     fun `alert vibrates and plays sound without crashing`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        TimerUtils.alert(context, pulses = 1)
-        TimerUtils.alert(context, pulses = 3)
+        TimerUtils.alert(context, AlertEvent.CLOCK_START)
+        TimerUtils.alert(context, AlertEvent.TWO_MINUTE)
+    }
+
+    @Test
+    fun `alert with a muted event does not crash and leaves the mute untouched`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AppTimerSettings.init(context)
+        AppTimerSettings.mutedAlertEvents = setOf(AlertEvent.PERIOD_END.name)
+        TimerUtils.alert(context, AlertEvent.PERIOD_END)
+        assertEquals(setOf(AlertEvent.PERIOD_END.name), AppTimerSettings.mutedAlertEvents)
+        AppTimerSettings.mutedAlertEvents = emptySet()
     }
 }

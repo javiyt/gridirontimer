@@ -3,6 +3,8 @@ package yt.javi.gridirontimer.presentation.viewmodel
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,5 +42,26 @@ class AppTimerSettingsPersistenceTest {
 
         // Leave the store clean for other tests in this class.
         store.edit().remove("alertVolumePercent").apply()
+    }
+
+    @Test
+    fun `muted vibration events survive a restart`() {
+        AppTimerSettings.init(context)
+        assertEquals(0, AppTimerSettings.mutedAlertEvents.size)
+        assertTrue(AppTimerSettings.isVibrationEnabled(AlertEvent.TWO_MINUTE))
+
+        AppTimerSettings.mutedAlertEvents = setOf(AlertEvent.TWO_MINUTE.name, AlertEvent.PERIOD_END.name)
+        AppTimerSettings.save()
+
+        AppTimerSettings.init(context)
+        assertEquals(setOf(AlertEvent.TWO_MINUTE.name, AlertEvent.PERIOD_END.name), AppTimerSettings.mutedAlertEvents)
+        assertFalse(AppTimerSettings.isVibrationEnabled(AlertEvent.TWO_MINUTE))
+        assertTrue(AppTimerSettings.isVibrationEnabled(AlertEvent.CLOCK_START))
+
+        // Leave the store clean for other tests in this class.
+        context.getSharedPreferences("timer_settings_v1", Context.MODE_PRIVATE)
+            .edit().remove("mutedAlertEvents").apply()
+        AppTimerSettings.init(context)
+        assertTrue(AppTimerSettings.isVibrationEnabled(AlertEvent.TWO_MINUTE))
     }
 }

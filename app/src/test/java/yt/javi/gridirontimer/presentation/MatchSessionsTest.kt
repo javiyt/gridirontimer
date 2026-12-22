@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.FakeCountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.TimerState
 
@@ -190,10 +191,11 @@ class MatchSessionsTest {
         val store = load()
         store.begin(1_200_000, true)
         val match = checkNotNull(store.current)
-        val pulses = mutableListOf<Int>()
-        match.alerts { pulses.add(it) }
+        val events = mutableListOf<AlertEvent>()
+        match.alerts { events.add(it) }
         match.game.startTimer(match.duration)
         scheduler.latest().emitTick(120_000L)
+        // 9 s is between the 10 s mark and the last-five window: silent by design.
         scheduler.latest().emitTick(9_000L)
         match.play.startTimer(25_000)
         scheduler.latest().emitTick(10_000L)
@@ -202,6 +204,61 @@ class MatchSessionsTest {
         match.timeout.startTimer()
         scheduler.latest().emitTick(5_000L)
         scheduler.latest().finish()
-        assertEquals(listOf(5, 1, 1, 3, 2, 3), pulses)
+        assertEquals(
+            listOf(
+                AlertEvent.CLOCK_START,
+                AlertEvent.TWO_MINUTE,
+                AlertEvent.PLAY_TICK,
+                AlertEvent.SEVEN_SECOND_END,
+                AlertEvent.TIMEOUT_TICK,
+                AlertEvent.TIMEOUT_END
+            ),
+            events
+        )
+    }
+
+    @Test
+    fun gameClockStartAndStopAlertDifferently() {
+        val store = load()
+        store.begin(60_000, true)
+        val match = checkNotNull(store.current)
+        val events = mutableListOf<AlertEvent>()
+        match.alerts { events.add(it) }
+        match.game.startTimer(60_000)
+        match.game.pauseTimer()
+        match.game.resumeTimer()
+        assertEquals(
+            listOf(AlertEvent.CLOCK_START, AlertEvent.CLOCK_STOP, AlertEvent.CLOCK_START),
+            events
+        )
+        events.clear()
+        scheduler.latest().finish()
+        // Period 1 of 2 in flag mode: the period ends and hands off to halftime.
+        assertEquals(listOf(AlertEvent.PERIOD_END), events)
+    }
+
+    @Test
+    fun countdownMarksAndEndsAlertWithTheirOwnEvents() {
+        val store = load()
+        store.begin(60_000, true)
+        val match = checkNotNull(store.current)
+        val events = mutableListOf<AlertEvent>()
+        match.alerts { events.add(it) }
+        match.game.startTimer(60_000)
+        scheduler.latest().emitTick(10_000L)
+        scheduler.latest().emitTick(5_000L)
+        scheduler.latest().emitTick(1_000L)
+        match.play.startTimer(25_000)
+        scheduler.latest().finish()
+        assertEquals(
+            listOf(
+                AlertEvent.CLOCK_START,
+                AlertEvent.PLAY_TEN_SECONDS,
+                AlertEvent.PLAY_LAST_FIVE,
+                AlertEvent.PLAY_LAST_FIVE,
+                AlertEvent.PLAY_CLOCK_END
+            ),
+            events
+        )
     }
 }

@@ -25,11 +25,15 @@ open class TimerViewModel(
     internal var onChange: () -> Unit = {}
     internal var onTick: (Long) -> Unit = {}
     internal var onFinish: () -> Unit = {}
+    // Start/stop notifications for the alert dispatcher (game clock only is wired by Match).
+    internal var onStarted: () -> Unit = {}
+    internal var onStopped: () -> Unit = {}
 
     fun startTimer(duration: Long) {
         _presetDuration.value = duration
         runUntil(countdownScheduler.now() + duration)
         onChange()
+        if (state.value == TimerState.Running) onStarted()
     }
 
     private fun runUntil(end: Long) {
@@ -64,12 +68,14 @@ open class TimerViewModel(
         if (remaining == 0L) return finish()
         setStopped(TimerState.Paused, remaining)
         onChange()
+        onStopped()
     }
 
     fun resumeTimer() {
         if (state.value != TimerState.Paused) return
         runUntil(countdownScheduler.now() + time.value)
         onChange()
+        if (state.value == TimerState.Running) onStarted()
     }
 
     internal fun reset(duration: Long) {

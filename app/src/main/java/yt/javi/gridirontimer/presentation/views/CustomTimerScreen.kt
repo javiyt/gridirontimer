@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import yt.javi.gridirontimer.R
+import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.viewmodel.TimerUtils
 
@@ -51,6 +53,7 @@ fun CustomTimerScreen(
     var halftimeMinutes by remember { mutableIntStateOf((AppTimerSettings.halftimeDurationMs / 60_000L).toInt()) }
     var blackAndWhite by remember { mutableStateOf(AppTimerSettings.blackAndWhite) }
     var alertVolume by remember { mutableIntStateOf(AppTimerSettings.alertVolumePercent) }
+    var mutedAlerts by remember { mutableStateOf(AppTimerSettings.mutedAlertEvents) }
     val context = LocalContext.current
 
     val bg = backgroundGradientBrush(Color(0xFF16243A))
@@ -157,6 +160,39 @@ fun CustomTimerScreen(
                     fontSize = 13.sp
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.vibrations),
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colors.onSurface)
+            )
+            AlertEvent.entries.forEach { event ->
+                val muted = event.name in mutedAlerts
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(event.labelRes),
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colors.onSurface)
+                    )
+                    Button(
+                        onClick = {
+                            mutedAlerts = if (muted) mutedAlerts - event.name else mutedAlerts + event.name
+                            AppTimerSettings.mutedAlertEvents = mutedAlerts
+                        },
+                        colors = if (muted) ButtonDefaults.secondaryButtonColors() else ButtonDefaults.primaryButtonColors()
+                    ) {
+                        Text(
+                            stringResource(if (muted) R.string.vibration_off else R.string.vibration_on),
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = {
@@ -167,6 +203,7 @@ fun CustomTimerScreen(
                     AppTimerSettings.halftimeDurationMs = halftimeMinutes * 60L * 1_000L
                     AppTimerSettings.blackAndWhite = blackAndWhite
                     AppTimerSettings.alertVolumePercent = alertVolume
+                    AppTimerSettings.mutedAlertEvents = mutedAlerts
                     AppTimerSettings.save()
                     onSaveDisplay(alwaysOn)
                     navController.popBackStack()

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import yt.javi.gridirontimer.presentation.viewmodel.AlertEvent
 import yt.javi.gridirontimer.presentation.viewmodel.AndroidCountdownScheduler
 import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.viewmodel.ClockSnapshot
@@ -118,17 +119,31 @@ internal class Match(
     }
 
     // Alerts belong to the match, including while the Activity is stopped or in ambient mode.
-    fun alerts(vibrate: (Int) -> Unit) {
+    fun alerts(vibrate: (AlertEvent) -> Unit) {
+        game.onStarted = { vibrate(AlertEvent.CLOCK_START) }
+        game.onStopped = { vibrate(AlertEvent.CLOCK_STOP) }
         game.onTick = { ms ->
+            val warningMark = config.playClockWarningMs
             when {
-                ms in config.twoMinuteWarningEndMs..config.twoMinuteWarningStartMs -> vibrate(5)
-                ms <= config.playClockWarningMs -> vibrate(1)
+                ms in config.twoMinuteWarningEndMs..config.twoMinuteWarningStartMs ->
+                    vibrate(AlertEvent.TWO_MINUTE)
+                // One medium when the 10 s mark is crossed...
+                ms <= warningMark && ms > warningMark - 1_000L -> vibrate(AlertEvent.PLAY_TEN_SECONDS)
+                // ...then one short per second through the last five.
+                ms in 1L..5_000L -> vibrate(AlertEvent.PLAY_LAST_FIVE)
             }
         }
-        play.onTick = { if (TimerRules.shouldVibratePlayClockWarning(it, play.state.value, config)) vibrate(1) }
-        timeout.onTick = { if (TimerRules.shouldVibrateTimeoutWarning(it, timeout.state.value, config)) vibrate(2) }
-        timeout.onFinish = { vibrate(3) }
-        seven.onFinish = { if (flag) vibrate(3) }
+        // The period hand-off already lives in init; append the period-end alert.
+        val periodHandOff = game.onFinish
+        game.onFinish = {
+            periodHandOff()
+            vibrate(AlertEvent.PERIOD_END)
+        }
+        play.onTick = { if (TimerRules.shouldVibratePlayClockWarning(it, play.state.value, config)) vibrate(AlertEvent.PLAY_TICK) }
+        play.onFinish = { vibrate(AlertEvent.PLAY_CLOCK_END) }
+        timeout.onTick = { if (TimerRules.shouldVibrateTimeoutWarning(it, timeout.state.value, config)) vibrate(AlertEvent.TIMEOUT_TICK) }
+        timeout.onFinish = { vibrate(AlertEvent.TIMEOUT_END) }
+        seven.onFinish = { if (flag) vibrate(AlertEvent.SEVEN_SECOND_END) }
     }
 }
 
