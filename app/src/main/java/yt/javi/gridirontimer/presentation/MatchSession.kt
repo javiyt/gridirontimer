@@ -14,7 +14,10 @@ import yt.javi.gridirontimer.presentation.viewmodel.AppTimerSettings
 import yt.javi.gridirontimer.presentation.viewmodel.BatteryState
 import yt.javi.gridirontimer.presentation.viewmodel.ClockSnapshot
 import yt.javi.gridirontimer.presentation.viewmodel.CountdownScheduler
+import yt.javi.gridirontimer.presentation.viewmodel.MatchHistoryRepository
+import yt.javi.gridirontimer.presentation.viewmodel.MatchMode
 import yt.javi.gridirontimer.presentation.viewmodel.PlayClockViewModel
+import yt.javi.gridirontimer.presentation.viewmodel.SharedPrefsMatchHistoryStore
 import yt.javi.gridirontimer.presentation.viewmodel.TimeoutViewModel
 import yt.javi.gridirontimer.presentation.viewmodel.TimerConfig
 import yt.javi.gridirontimer.presentation.viewmodel.TimerRules
@@ -155,11 +158,16 @@ internal class MatchSessions(
     context: Context,
     private val scheduler: CountdownScheduler = AndroidCountdownScheduler(),
     private val boot: Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1),
+    val history: MatchHistoryRepository = MatchHistoryRepository(SharedPrefsMatchHistoryStore(context)),
     private val wallTime: () -> Long = System::currentTimeMillis
 ) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("active_match_v1", Context.MODE_PRIVATE)
     var current by mutableStateOf<Match?>(null)
+        private set
+
+    /** Durable id of the active match, reused on restore. Null when no match is active. */
+    var currentMatchId: String? = null
         private set
     var onServiceUpdate: (() -> Unit)? = null
     var editingSettings = false
@@ -191,12 +199,34 @@ internal class MatchSessions(
             }
             match.clocks.forEach { (key, clock) -> clock.restore(readClock(key, offset)) }
             match.settlePeriodAfterRestore()
+            currentMatchId = resolveMatchId()
             attach(match)
         }
     }
 
+    /**
+     * Reuses the stored match id, or upgrades a session saved before match history existed by
+     * creating a durable record for it. The id is written back at once so a process death cannot
+     * orphan the new record or duplicate it on the next restore.
+     */
+    private fun resolveMatchId(): String {
+        val stored = prefs.getString("matchId", null)
+        if (stored != null && history.match(stored) != null) return stored
+        val flag = prefs.getBoolean("flag", false)
+        val record = history.createMatch(
+            MatchMode.fromFlag(flag),
+            if (flag) 2 else 4,
+            prefs.getLong("wall", wallTime())
+        )
+        prefs.edit { putString("matchId", record.id) }
+        return record.id
+    }
+
     fun begin(duration: Long, flag: Boolean) {
-        if (current == null) attach(Match(duration, flag, AppTimerSettings.asTimerConfig(), scheduler))
+        if (current != null) return
+        val record = history.createMatch(MatchMode.fromFlag(flag), if (flag) 2 else 4, wallTime())
+        currentMatchId = record.id
+        attach(Match(duration, flag, AppTimerSettings.asTimerConfig(), scheduler))
     }
 
     private fun attach(match: Match) {
@@ -209,8 +239,11 @@ internal class MatchSessions(
     }
 
     fun end() {
+        // Archive the match in the durable history before the active preferences are cleared.
+        currentMatchId?.let { history.completeMatch(it) }
         current?.clocks?.values?.forEach { it.cancel() }
         current = null
+        currentMatchId = null
         prefs.edit { clear() }
         onServiceUpdate?.invoke()
     }
@@ -228,6 +261,7 @@ internal class MatchSessions(
             putInt("boot", boot)
             putLong("elapsed", scheduler.now())
             putLong("wall", wallTime())
+            currentMatchId?.let { putString("matchId", it) }
             match.clocks.forEach { (key, clock) -> writeClock(key, clock.snapshot()) }
         }
         onServiceUpdate?.invoke()
