@@ -147,6 +147,27 @@ class TimerPresetTest {
     }
 
     @Test
+    fun `play idle duration uses the configured length when present`() {
+        val layout = PresetLayout(
+            primaryIsGameClock = false,
+            secondary = SecondaryClockKind.NONE,
+            primaryDurationMs = 30_000L
+        )
+        assertEquals(30_000L, layout.playIdleDurationMs(true, TimerConfigs.Default))
+        assertEquals(30_000L, layout.playIdleDurationMs(false, TimerConfigs.Default))
+    }
+
+    @Test
+    fun `play idle duration falls back to the mode default when not configured`() {
+        val layout = PresetLayout(
+            primaryIsGameClock = false,
+            secondary = SecondaryClockKind.GAME
+        )
+        assertEquals(TimerConfigs.Default.flagPlayClockMs, layout.playIdleDurationMs(true, TimerConfigs.Default))
+        assertEquals(TimerConfigs.Default.tacklePlayClock40Ms, layout.playIdleDurationMs(false, TimerConfigs.Default))
+    }
+
+    @Test
     fun `AppTimerSettings custom config reflects the stored fields`() {
         val original = AppTimerSettings.customPresetConfig
 

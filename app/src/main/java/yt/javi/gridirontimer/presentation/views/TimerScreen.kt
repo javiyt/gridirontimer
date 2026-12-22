@@ -161,7 +161,20 @@ fun TimerScreen(
         viewModels.sevenSecondClockViewModel.startTimer(timerConfig.flagSevenSecondMs)
     })
     val stemPrimaryAction by rememberUpdatedState(newValue = {
-        handleStemPrimaryAction(timeoutState, gameClockState, inHalftime, viewModels)
+        handleStemPrimaryAction(
+            timeoutState,
+            gameClockState,
+            inHalftime,
+            halftimePending,
+            isFlagMode,
+            timerConfig,
+            layout,
+            activePlayClockState,
+            sevenSecondClockState,
+            viewModels,
+            duration,
+            onStartHalftime
+        )
     })
     val stemPrimaryDoubleAction by rememberUpdatedState(newValue = {
         handleStemPrimaryDoubleAction(
@@ -406,8 +419,7 @@ private fun PlayClockPrimaryScreen(
 ) {
     // Idle duration of the primary play clock: an explicit custom length wins, otherwise
     // the mode default (25 s in flag, 40 s in tackle).
-    val idleDurationMs = layout.primaryDurationMs.takeIf { it > 0L }
-        ?: if (isFlagMode) timerConfig.flagPlayClockMs else timerConfig.tacklePlayClock40Ms
+    val idleDurationMs = layout.playIdleDurationMs(isFlagMode, timerConfig)
 
     PrimaryPlayClockDisplay(
         idleDurationMs = idleDurationMs,
@@ -982,27 +994,104 @@ private fun TimeOutScreen(
     }
 }
 
+/** The clock the physical button (single stem press) should toggle in the current context. */
+internal enum class PrimaryClockTarget {
+    /** The game clock: start when idle, pause when running, resume when paused. */
+    GAME,
+    /** The break clock: start the pending break, or pause/resume a running one. */
+    HALFTIME,
+    /** The timeout clock while the timeout screen is showing. */
+    TIMEOUT,
+    /** The primary play clock of a play-clock primary layout. */
+    PLAY,
+    /** Nothing to toggle (e.g. the game clock has finished). */
+    NONE
+}
+
+/**
+ * Resolves which clock the physical button toggles, in screen priority: a showing
+ * timeout wins, then the break (including the pending break before it starts), then
+ * the primary play clock of play-clock primary layouts, then the game clock.
+ */
+internal fun resolvePrimaryClockTarget(
+    inHalftime: Boolean,
+    halftimePending: Boolean,
+    timeoutState: TimerState,
+    gameClockState: TimerState,
+    playPrimary: Boolean,
+    activePlayClockState: TimerState
+): PrimaryClockTarget = when {
+    inHalftime || halftimePending -> PrimaryClockTarget.HALFTIME
+    timeoutState is TimerState.Running || timeoutState is TimerState.Paused -> PrimaryClockTarget.TIMEOUT
+    playPrimary -> PrimaryClockTarget.PLAY
+    gameClockState is TimerState.Running ||
+        gameClockState is TimerState.Paused ||
+        gameClockState is TimerState.Idle -> PrimaryClockTarget.GAME
+    else -> PrimaryClockTarget.NONE
+}
+
+/**
+ * Single press of the physical control button: toggles start/stop/resume of the
+ * active primary clock (see [resolvePrimaryClockTarget]) so a referee with busy hands
+ * can run the match without looking at the screen. The system power/wake button is
+ * never routed here.
+ */
 private fun handleStemPrimaryAction(
     timeoutState: TimerState,
     gameClockState: TimerState,
     inHalftime: Boolean,
-    viewModels: TimerScreenViewModels
+    halftimePending: Boolean,
+    isFlagMode: Boolean,
+    timerConfig: TimerConfig,
+    layout: PresetLayout,
+    activePlayClockState: TimerState,
+    sevenSecondClockState: TimerState,
+    viewModels: TimerScreenViewModels,
+    gameClockDuration: Long,
+    onStartHalftime: () -> Unit
 ) {
-    when {
-        inHalftime -> when (viewModels.halftimeViewModel.state.value) {
-            is TimerState.Running -> viewModels.halftimeViewModel.pauseTimer()
-            is TimerState.Paused -> viewModels.halftimeViewModel.resumeTimer()
+    when (resolvePrimaryClockTarget(
+        inHalftime,
+        halftimePending,
+        timeoutState,
+        gameClockState,
+        playPrimary = !layout.primaryIsGameClock,
+        activePlayClockState
+    )) {
+        PrimaryClockTarget.HALFTIME ->
+            if (halftimePending) {
+                onStartHalftime()
+            } else when (viewModels.halftimeViewModel.state.value) {
+                is TimerState.Running -> viewModels.halftimeViewModel.pauseTimer()
+                is TimerState.Paused -> viewModels.halftimeViewModel.resumeTimer()
+                else -> {}
+            }
+        PrimaryClockTarget.TIMEOUT -> when (timeoutState) {
+            is TimerState.Running -> viewModels.timeoutViewModel.pauseTimer()
+            is TimerState.Paused -> viewModels.timeoutViewModel.resumeTimer()
             else -> {}
         }
-        timeoutState in listOf(TimerState.Running, TimerState.Paused) -> {
-            when (timeoutState) {
-                is TimerState.Running -> viewModels.timeoutViewModel.pauseTimer()
-                is TimerState.Paused -> viewModels.timeoutViewModel.resumeTimer()
+        PrimaryClockTarget.PLAY -> {
+            val sevenActive = sevenSecondClockState in listOf(TimerState.Running, TimerState.Paused)
+            val playViewModel =
+                if (sevenActive) viewModels.sevenSecondClockViewModel else viewModels.playClockViewModel
+            val playState = if (sevenActive) sevenSecondClockState else activePlayClockState
+            when (playState) {
+                is TimerState.Running -> playViewModel.pauseTimer()
+                is TimerState.Paused -> playViewModel.resumeTimer()
+                is TimerState.Idle -> playViewModel.startTimer(
+                    layout.playIdleDurationMs(isFlagMode, timerConfig)
+                )
                 else -> {}
             }
         }
-        gameClockState is TimerState.Running -> viewModels.gameClockViewModel.pauseTimer()
-        gameClockState is TimerState.Paused -> viewModels.gameClockViewModel.resumeTimer()
+        PrimaryClockTarget.GAME -> when (gameClockState) {
+            is TimerState.Running -> viewModels.gameClockViewModel.pauseTimer()
+            is TimerState.Paused -> viewModels.gameClockViewModel.resumeTimer()
+            is TimerState.Idle -> viewModels.gameClockViewModel.startTimer(gameClockDuration)
+            else -> {}
+        }
+        PrimaryClockTarget.NONE -> {}
     }
 }
 
